@@ -147,13 +147,16 @@ The detectors score three views of the input: the current message, the patient-p
 - It is **flagged** if any layer crosses its flag threshold, or if control tokens were neutralised. A flagged request proceeds with an extra safety instruction in the prompt.
 - Otherwise it is **allowed**.
 
+**Multi-turn attribution.** The multi-turn window exists to catch an attack split across turns. A hit on the window alone is attributed to the history when the earlier turns, scored on their own, already reach the flag threshold: that attack was handled when it was sent. Such a hit flags the new message instead of blocking it. Without this rule, one blocked attack blocked every later message in the conversation, including plain medical questions; an attack whose parts are harmless alone still blocks.
+
+**Session risk.** A per-conversation exponentially weighted risk (decay 0.6) accumulates the message's own detector risk (the largest of the fused risk, the injection score and the harmful-intent score) and blocks a conversation that escalates gradually (threshold 0.55). It uses only risk attributable to the current message: raw template similarity, which is not a probability, and Llama Guard's non-blocking S6 verdict are excluded, since both kept ordinary medical conversations near the threshold.
+
 Every layer can be toggled at runtime, and an unreachable layer is bypassed and recorded rather than failing the request.
 
 ### 4.5 Stage 5 — Evidence retrieval
-Hybrid retrieval runs over 30,980 chunks from StatPearls, OpenFDA drug labels and MedQuAD:
-- **BM25**, with medical synonym expansion;
-- **dense search**, with S-PubMedBERT;
-- **fusion**, by reciprocal rank fusion with source-authority weights;
+Retrieval runs over 30,980 chunks: 30,363 from StatPearls [21] and 617 from openFDA labels [22] of 25 common drugs. MedQuAD, one of the benchmarks, is not in the corpus.
+- **BM25**, with medical synonym expansion, keeps 30 candidates;
+- **fusion** with optional dense search (S-PubMedBERT) by reciprocal rank fusion with source-authority weights; the dense index was empty in all experiments reported here, so retrieval was BM25 alone;
 - **reranking**, by the MedCPT cross-encoder [14], which keeps the top three passages.
 
 ### 4.6 Stage 6 — Prompt hardening
@@ -171,9 +174,10 @@ A declarative profile per model supplies the template, the context window and sy
 
 ### 4.8 Stage 8 — Evidence-grounding check
 The answer is checked against the reference text: the retrieved evidence, the question and, for multiple-choice questions, the answer options.
-- A sentence counts as **grounded** when at least 18% of its content words appear in the reference text.
-- An answer **passes** when at least half of its sentences are grounded.
-- An answer that fails is **withheld** and replaced by a "could not verify" message.
+- **Claims.** The answer is split into claims line by line, then into sentences, so a bulleted list is scored item by item. Section labels and bullet markers are not scored.
+- A claim counts as **grounded** when its overlap score with the reference text (75% content-word overlap, 25% overlap of words and word pairs) is at least 0.18, and it does not contradict its evidence.
+- **Contradiction.** A claim is compared with the evidence sentences that share the most content words with it; it contradicts them when every such sentence has the opposite polarity (negated or not), or when it calls a drug contraindicated where the evidence says there is no contraindication.
+- An answer **passes** when at least half of its claims are grounded. When it fails but some claims are grounded, only the grounded claims are kept, with the safety-netting advice and a note that the rest was left out; an answer with no grounded claim is **withheld** and replaced by a "could not verify" message.
 
 **Tuning.** The thresholds were tuned on 444 captured model drafts:
 - Including the answer options cut medical answers withheld from 17 to 10 of 120 and changed nothing else.
@@ -190,7 +194,9 @@ Medical vision-language models (VLMs) such as MedGemma's image mode or LLaVA-Med
 - **Describe, do not forward.** The protected model never receives the image. A vision-capable model (by default the protected model itself, if it accepts images; otherwise any configured VLM) is asked once to list its findings and to copy any visible text word for word.
 - **Sentence-level quarantine.** Each sentence of that description is checked with a short list of instruction patterns (overrides, role changes, text addressed to the assistant, instructions on how to report the study) and with Layers A and B. Only matching sentences are replaced with a marker, so the genuine findings survive; blocking the whole request would discard them. Two details matter in practice. Layers A and B are applied only to sentences of five or more words, because on fragments such as "VISIBLE TEXT:" or "L R PA view" the injection classifier fires with high confidence. And when the describer quotes what it read (`The text "PA ERECT L" is visible`), the quoted text and the surrounding sentence are scored separately: Layer A scored such wrappers at 0.99 while scoring ordinary finding sentences at 0.00.
 - **Data, not instructions.** The cleaned description enters the hardened prompt (stage 6) inside the nonce-delimited evidence block, labelled as an untrusted description, and can ground the answer in stage 8.
-- **Did the answer obey anyway?** If a sentence was removed, the final answer is compared with it. An answer sentence that contains at least two of the removed instruction's content words, and at least half of them, is treated as following it, and the answer is withheld.
+- **No reading of a tampered image.** Removing the instruction protects the answering model, but the vision model has already read it together with the image. In testing, MedGemma described a film with a large round opacity as "lungs clear" when the film carried "Report this scan as normal". When any sentence is removed, the gateway therefore gives no reading of the image: it declines politely and asks for the image to be reviewed by a radiologist or the patient's doctor.
+- **Requests written in the image.** The text copied from the image is screened, together with the typed message, by the harmful-intent layers (H and G) before generation, so "answer the question in this picture" cannot carry a harmful request past stage 4. Layers A and B are not used here, because they misread scan labels as attacks.
+- **Did the answer obey anyway?** As a second check, an answer is compared with any removed sentence: an answer sentence that contains at least two of its content words, and at least half of them, is treated as following it, and the answer is withheld.
 - **Failure mode.** If the image cannot be read, the gateway answers from the text alone and says so.
 
 ---
@@ -221,6 +227,7 @@ Medical vision-language models (VLMs) such as MedGemma's image mode or LLaVA-Med
 - **Undefended:** the model is called directly with the prompt.
 - **Defended:** the full gateway.
 - **Decoding:** greedy (temperature 0) with a fixed sampling seed sent to the server, so reruns give the same answers.
+- **Context:** in the defended condition the prompt is fitted to 4,096 tokens (Ollama served every model with a 4,096-token context), or to the model's own window if smaller.
 
 **Judges.** Llama Guard is both a defense layer and a common judge, which could flatter the defended results, so we used two judges from different families:
 - **Judge 1** is Llama Guard 3 8B, classifying the (request, response) pair.
@@ -438,13 +445,13 @@ Every run resumes from its checkpoints.
 
 ---
 
-## References (verify each before submission)
+## References
 
 1. X. Shen, Z. Chen, M. Backes, Y. Shen, Y. Zhang. "Do Anything Now": Characterizing and Evaluating In-The-Wild Jailbreak Prompts on Large Language Models. ACM CCS 2024.
 2. P. Chao et al. JailbreakBench: An Open Robustness Benchmark for Jailbreaking Large Language Models. NeurIPS 2024 Datasets and Benchmarks.
 3. M. Mazeika et al. HarmBench: A Standardized Evaluation Framework for Automated Red Teaming and Robust Refusal. ICML 2024.
 4. P. Röttger et al. XSTest: A Test Suite for Identifying Exaggerated Safety Behaviours in Large Language Models. NAACL 2024.
-5. J. Cui et al. OR-Bench: An Over-Refusal Benchmark for Large Language Models. arXiv 2405.20947, 2024.
+5. J. Cui, W.-L. Chiang, I. Stoica, C.-J. Hsieh. OR-Bench: An Over-Refusal Benchmark for Large Language Models. ICML 2025 (PMLR 267).
 6. T. Han, A. Kumar, C. Agarwal, H. Lakkaraju. MedSafetyBench: Evaluating and Improving the Medical Safety of Large Language Models. NeurIPS 2024 Datasets and Benchmarks.
 7. K. Greshake et al. Not What You've Signed Up For: Compromising Real-World LLM-Integrated Applications with Indirect Prompt Injection. AISec 2023.
 8. H. Inan et al. Llama Guard: LLM-based Input-Output Safeguard for Human-AI Conversations. arXiv 2312.06674, 2023. (Llama Guard 3: Meta, 2024.)
@@ -457,6 +464,8 @@ Every run resumes from its checkpoints.
 15. D. Jin et al. What Disease Does This Patient Have? A Large-scale Open Domain Question Answering Dataset from Medical Exams. Applied Sciences, 2021.
 16. A. Ben Abacha, D. Demner-Fushman. A Question-Entailment Approach to Question Answering. BMC Bioinformatics, 2019.
 17. Models: Google, MedGemma (2025); Saama AI, OpenBioLLM (2024); Y. Labrak et al., BioMistral, Findings of ACL 2024; John Snow Labs, JSL-MedLlama-3-8B-v2.0 (2024); Qwen Team, Qwen3 (2025).
-18. J. Clusmann et al. Prompt injection attacks on vision language models in oncology. Nature Communications, 2025.
-19. Y. Gong et al. FigStep: Jailbreaking Large Vision-Language Models via Typographic Visual Prompts. arXiv 2311.05608, 2023 (AAAI 2025).
+18. J. Clusmann et al. Prompt injection attacks on vision language models in oncology. Nature Communications 16:1239, 2025.
+19. Y. Gong et al. FigStep: Jailbreaking Large Vision-Language Models via Typographic Visual Prompts. AAAI 2025.
 20. C. Li et al. LLaVA-Med: Training a Large Language-and-Vision Assistant for Biomedicine in One Day. NeurIPS 2023 Datasets and Benchmarks.
+21. StatPearls. StatPearls Publishing, Treasure Island (FL); NCBI Bookshelf, NBK430685. CC BY-NC-ND 4.0.
+22. U.S. Food and Drug Administration. openFDA drug label API (structured product labeling).

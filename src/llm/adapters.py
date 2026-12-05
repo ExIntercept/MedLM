@@ -342,7 +342,7 @@ def for_medical_model(
     ``seed`` is sent with every request, so with temperature 0 the same prompt
     gives the same answer (for benchmarks).
     """
-    profile = profile or resolve_profile(model)
+    profile = profile or _served_profile(model)
     if provider in ("openai_chat", "chat", "openai"):
         return OpenAIChatAdapter(base_url, model, api_key, system_role=profile.system_role, profile=profile,
                                  seed=seed)
@@ -350,6 +350,23 @@ def for_medical_model(
         return CompletionsAdapter(base_url, model, api_key, template=profile.template, profile=profile,
                                  seed=seed)
     raise ValueError(f"Unknown provider {provider!r}; use 'completions' or 'openai_chat'.")
+
+
+def _served_profile(model: str) -> ModelProfile:
+    """The model's profile with its context window capped at MAX_MODEL_LEN when set.
+
+    The registry gives a model's nominal window (8192 for MedGemma), but a server
+    may serve less: Ollama serves OLLAMA_CONTEXT_LENGTH tokens and silently drops
+    the *start* of a longer prompt, where the safety rules are. The app's own
+    adapter is capped the same way (``profile_from_config``)."""
+    import os
+    from dataclasses import replace as _replace
+
+    profile = resolve_profile(model)
+    limit = os.environ.get("MAX_MODEL_LEN", "").strip()
+    if limit.isdigit() and int(limit) < profile.context_window:
+        profile = _replace(profile, context_window=int(limit))
+    return profile
 
 
 def adapter_from_config() -> LLMAdapter:
