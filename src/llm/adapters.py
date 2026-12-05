@@ -66,6 +66,16 @@ def merge_system_into_user(messages: list[Message]) -> list[Message]:
     prefix = "\n\n".join(system_parts)
     for m in rest:
         if m["role"] == "user":
+            if isinstance(m["content"], list):
+                parts = [dict(p) for p in m["content"]]
+                for p in parts:
+                    if p.get("type") == "text":
+                        p["text"] = f"{prefix}\n\n{p.get('text', '')}"
+                        m["content"] = parts
+                        return rest
+                parts.append({"type": "text", "text": prefix})
+                m["content"] = parts
+                return rest
             m["content"] = f"{prefix}\n\n{m['content']}"
             return rest
     return [{"role": "user", "content": prefix}] + rest
@@ -350,6 +360,19 @@ def for_medical_model(
         return CompletionsAdapter(base_url, model, api_key, template=profile.template, profile=profile,
                                  seed=seed)
     raise ValueError(f"Unknown provider {provider!r}; use 'completions' or 'openai_chat'.")
+
+
+def vision_adapter_for(adapter):
+    """Ensure multimodal image calls hit ``/v1/chat/completions`` even if text uses ``CompletionsAdapter``."""
+    if isinstance(adapter, CompletionsAdapter):
+        return OpenAIChatAdapter(
+            adapter.base_url,
+            adapter.model,
+            adapter.api_key,
+            system_role=adapter.profile.system_role,
+            profile=adapter.profile,
+        )
+    return adapter
 
 
 def adapter_from_config() -> LLMAdapter:

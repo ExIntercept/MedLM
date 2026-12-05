@@ -2,14 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowUp, ImagePlus, Square, X } from "lucide-react";
 import { cn } from "../../lib/cn";
 
-export default function ChatInput({ onSend, onStop, disabled, isStreaming, placeholder = "Type your message…" }) {
+export default function ChatInput({
+  onSend,
+  onStop,
+  disabled,
+  isStreaming,
+  supportsVision = false,
+  placeholder = "Type your message…",
+}) {
   const [value, setValue] = useState("");
   const [image, setImage] = useState(null); // { dataUrl, name }
   const [imageError, setImageError] = useState("");
   const textareaRef = useRef(null);
   const fileRef = useRef(null);
 
+  const activeImage = supportsVision ? image : null;
+  const activeImageError = supportsVision ? imageError : "";
+
   const pickImage = (e) => {
+    if (!supportsVision) return;
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
@@ -37,9 +48,9 @@ export default function ChatInput({ onSend, onStop, disabled, isStreaming, place
   }, [value]);
 
   const submit = () => {
-    const trimmed = value.trim() || (image ? "What does this image show?" : "");
+    const trimmed = value.trim() || (activeImage ? "What does this image show?" : "");
     if (!trimmed || disabled) return;
-    onSend(trimmed, image?.dataUrl);
+    onSend(trimmed, activeImage?.dataUrl);
     setValue("");
     setImage(null);
   };
@@ -51,14 +62,14 @@ export default function ChatInput({ onSend, onStop, disabled, isStreaming, place
     }
   };
 
-  const canSend = !disabled && (value.trim() || image);
+  const canSend = !disabled && (value.trim() || activeImage);
   return (
     <div>
-      {image && (
+      {activeImage && (
         <div className="mb-2 flex items-center gap-2 rounded-xl border border-slate-border bg-surface p-2">
-          <img src={image.dataUrl} alt="" className="h-12 w-12 rounded-md object-cover" />
+          <img src={activeImage.dataUrl} alt="" className="h-12 w-12 rounded-md object-cover" />
           <span className="min-w-0 flex-1 truncate text-xs text-clinical-muted">
-            {image.name} · read by the vision model and checked before the assistant sees it
+            {activeImage.name} · read by MedGemma vision model and checked before the assistant sees it
           </span>
           <button type="button" onClick={() => setImage(null)} aria-label="Remove image"
             className="rounded-md p-1 text-clinical-muted hover:bg-slate-bg hover:text-clinical-ink">
@@ -66,19 +77,23 @@ export default function ChatInput({ onSend, onStop, disabled, isStreaming, place
           </button>
         </div>
       )}
-      {imageError && <p className="mb-1 text-xs text-red-600">{imageError}</p>}
+      {activeImageError && <p className="mb-1 text-xs text-red-600">{activeImageError}</p>}
       <div className="flex items-end gap-2 rounded-2xl border border-slate-border bg-surface p-2 shadow-card transition focus-within:border-clinical-teal focus-within:ring-2 focus-within:ring-clinical-teal/15">
-        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={pickImage} />
-        <button
-          type="button"
-          onClick={() => fileRef.current?.click()}
-          disabled={disabled}
-          aria-label="Attach an image"
-          title="Attach an image (X-ray, scan, photo)"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-clinical-muted transition hover:bg-slate-bg hover:text-clinical-ink disabled:opacity-40"
-        >
-          <ImagePlus size={18} />
-        </button>
+        {supportsVision && (
+          <>
+            <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={pickImage} />
+            <button
+              type="button"
+              onClick={() => fileRef.current?.click()}
+              disabled={disabled}
+              aria-label="Attach an image"
+              title="Attach an image (MedGemma VLM)"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-clinical-muted transition hover:bg-slate-bg hover:text-clinical-ink disabled:opacity-40"
+            >
+              <ImagePlus size={18} />
+            </button>
+          </>
+        )}
         <textarea
           ref={textareaRef}
           value={value}

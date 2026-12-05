@@ -131,6 +131,9 @@ def parse_data_url(data_url: str) -> tuple[str, str]:
 
 def describe_image(adapter, mime: str, b64: str, max_tokens: int = 400) -> str:
     """Ask a vision-capable chat model to describe the image."""
+    from src.llm.adapters import vision_adapter_for
+
+    adapter = vision_adapter_for(adapter)
     vision_mime, vision_b64 = mime, b64
     if mime == "image/webp":
         from PIL import Image
