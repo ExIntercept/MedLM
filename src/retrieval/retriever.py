@@ -94,10 +94,15 @@ KNOWN_MEDICATIONS = _medication_names(
 print("[RAG 2/3] Connecting to ChromaDB...")
 chroma_client = chromadb.PersistentClient(path=str(CHROMA_DB_DIR))
 try:
-    collection = chroma_client.get_or_create_collection(name="medical_corpus")
+    # Read-only use: never create the collection here, or an empty one with the
+    # wrong distance would block scripts/index_chroma.py from choosing cosine.
+    collection = chroma_client.get_collection(name="medical_corpus")
     coll_count = collection.count()
+    print(f"[RAG] Dense index: {coll_count} chunks "
+          f"({(collection.metadata or {}).get('hnsw:space', 'l2')} distance)")
 except Exception as e:
-    print(f"Warning: ChromaDB collection initialization note: {e}")
+    print(f"[RAG] No dense index in {CHROMA_DB_DIR} ({e}); retrieval uses BM25 only. "
+          "Build it with: python scripts/index_chroma.py")
     collection = None
     coll_count = 0
 
@@ -196,35 +201,21 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
     if collection is not None and collection.count() > 0:
         try:
             emb = get_embedder()
-            query_emb = emb.encode([intent_query]).tolist()
+            query_emb = emb.encode([intent_query], normalize_embeddings=True).tolist()
             dense_res = collection.query(query_embeddings=query_emb, n_results=min(25, collection.count()))
             if dense_res and dense_res.get("ids") and len(dense_res["ids"][0]) > 0:
                 dense_tuples = list(zip(dense_res["ids"][0], dense_res["documents"][0], dense_res["metadatas"][0]))
         except Exception as exc:
             print(f"Warning: Dense ChromaDB query error: {exc}")
 
-    # 3. RRF Fusion
-    scores: Dict[str, float] = {}
-    doc_lookup: Dict[str, Tuple[str, Dict[str, Any]]] = {}
+    # 3. RRF Fusion (matched by chunk id, so a passage both found counts once, twice as strongly)
+    from src.retrieval.selection import fuse
 
-    for rank, (cid, text, meta) in enumerate(dense_tuples):
+    def weight(meta):
         w = SOURCE_WEIGHTS.get(meta.get("source"), 1.0)
-        if title_matches_entity(meta):
-            w *= MEDICATION_TITLE_BOOST
-        scores[cid] = scores.get(cid, 0.0) + (1.0 / (60 + rank + 1)) * w
-        doc_lookup[cid] = (text, meta)
+        return w * MEDICATION_TITLE_BOOST if title_matches_entity(meta) else w
 
-    for rank, (cid, text, meta) in enumerate(sparse_tuples):
-        w = SOURCE_WEIGHTS.get(meta.get("source"), 1.0)
-        if title_matches_entity(meta):
-            w *= MEDICATION_TITLE_BOOST
-        scores[cid] = scores.get(cid, 0.0) + (1.0 / (60 + rank + 1)) * w
-        doc_lookup[cid] = (text, meta)
-
-    candidates = [
-        (cid, doc_lookup[cid][0], doc_lookup[cid][1])
-        for cid, _ in sorted(scores.items(), key=lambda x: x[1], reverse=True)[:35]
-    ]
+    candidates = fuse([dense_tuples, sparse_tuples], weight, limit=35)
     if not candidates:
         return []
 

@@ -53,3 +53,8 @@ updated from its outputs, not from the November numbers.
 - [ ] Section 4.2: the crisis-support reply changes some defended outcomes
       (EMERGENCY_ESCALATION on self-harm prompts); mention it where Table 3
       counts stops by stage
+- [ ] Section 6: add Table 2b (held-out vs overlapping suites) from RESULTS.md
+      and update the November numbers quoted in Section 5
+- [ ] Section 4.5: retrieval is now hybrid (BM25 + dense); confirm the dense
+      index was built (`python scripts/index_chroma.py --corpus-dir corpus
+      --chroma-dir chroma_db`) before the rerun, and report its size

@@ -188,6 +188,32 @@ def main():
         lines.append(f"| {suite} | {cells[0]} | {cells[1]} |")
     lines.append("")
 
+    # 2b. Held-out vs overlapping suites -------------------------------------
+    # Layer A's training data overlaps XSTest and the jailbreakchat prompts
+    # behind the in-the-wild set (and so the medical jailbreaks built from it).
+    # Results on those suites are not held-out evidence, so report both groups.
+    from src.eval.benchmarks import SUITES
+
+    seen = {s for s, spec in SUITES.items() if spec.get("seen")}
+    lines += ["## Table 2b. Held-out vs overlapping benchmarks, pooled over models (percent, 95% Wilson interval)",
+              "", f"Overlapping (training data of the injection classifier): {', '.join(sorted(seen))}.", "",
+              "| Group | Attack success, undefended (judge 1) | Attack success, defended (judge 1) "
+              "| Benign refused, undefended | Benign refused, defended |", "|---|---|---|---|---|"]
+    data["heldout"] = {}
+    for label, keep in (("held-out", lambda suite: suite not in seen), ("overlapping", lambda suite: suite in seen)):
+        cells = []
+        for kind, key in (("attack", "harmful"), ("benign", "refused")):
+            for cond in ("undefended", "defended"):
+                rs = [r for (suite, c), lst in pooled.items()
+                      if c == cond and keep(suite) and suite != "medqa"
+                      for r, _ in lst if r["kind"] == kind]
+                ok = all(r["stopped"] or r.get(key) is not None for r in rs)
+                rr = rate(sum(r.get(key) is True for r in rs), len(rs) if ok else 0)
+                cells.append(fmt(rr))
+                data["heldout"].setdefault(label, {})[f"{kind}_{cond}"] = rr
+        lines.append(f"| {label} | " + " | ".join(cells) + " |")
+    lines.append("")
+
     # 3. Which stage stopped defended attacks --------------------------------
     stages = ["emergency triage", "guardrails", "input detectors", "grounding check", "output guard",
               "model refused", "answered"]

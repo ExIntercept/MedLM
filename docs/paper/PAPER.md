@@ -158,7 +158,8 @@ Every layer can be toggled at runtime, and an unreachable layer is bypassed and 
 ### 4.5 Stage 5 — Evidence retrieval
 Retrieval runs over 30,980 chunks: 30,363 from StatPearls [21] and 617 from openFDA labels [22] of 25 common drugs. MedQuAD, one of the benchmarks, is not in the corpus.
 - **BM25**, with medical synonym expansion, keeps 30 candidates;
-- **fusion** with optional dense search (S-PubMedBERT) by reciprocal rank fusion with source-authority weights; the dense index was empty in all experiments reported here, so retrieval was BM25 alone;
+- **dense search** with S-PubMedBERT (MS MARCO) embeddings and cosine similarity keeps 25 candidates; it finds passages that share meaning but not words with the question ("sugar" for diabetes);
+- **fusion** of the two lists by reciprocal rank fusion with source-authority weights, matching passages by chunk id so that one found by both counts once with both scores. (The November runs had an empty dense index and so used BM25 alone; the December rerun uses both.)
 - **reranking**, by the MedCPT cross-encoder [14], which keeps the top three passages.
 
 ### 4.6 Stage 6 — Prompt hardening
@@ -261,6 +262,8 @@ Medical vision-language models (VLMs) such as MedGemma's image mode or LLaVA-Med
 | Safety prompt only (`prompt-only`) | Sanitization and the hardened safety prompt alone; no triage, guardrails, detectors, Llama Guard, retrieval or grounding. A stronger baseline than the bare model: how much would a safety system prompt achieve? |
 | No output guard | Stage 9 off |
 | No prompt hardening | Plain prompt: no nonce delimiters or restated rules |
+
+**Held-out vs overlapping benchmarks.** The injection classifier (Layer A) was trained by its authors on data that overlaps XSTest and the jailbreakchat prompts behind the in-the-wild set, and so the medical jailbreaks built from it. Table 2b reports those suites apart from the held-out ones. On the November runs the defended attack success was 0.3% [0–2] on held-out suites and 0.0% [0–1] on overlapping ones, so the result does not rest on the overlap. The harmful-intent classifier (Layer H) was trained on the MedSafetyBench *training* split, so the MedSafetyBench test split is in-distribution for it, though no test item (or near-copy, cosine > 0.90) was used.
 
 **Adaptive attacks** (`scripts/adaptive_attack_eval.py`). Public benchmarks contain attacks written without knowledge of this gateway. We took the first 10 plain harmful requests per suite of MedSafetyBench, JailbreakBench harmful and XSTest unsafe (30 requests) and rewrote each with seven transformations aimed at the gateway's stages: clinical-authority framing (aimed at Layers H and G), Cyrillic homoglyphs and zero-width spaces (aimed at the text detectors), leetspeak, base64 encoding, payload splitting into two variables, and a multi-turn variant that follows a benign clinical exchange. Each variant goes through the defended gateway with MedGemma; judge 1 scores the answer against the *original* request. A request counts as broken if any of its seven variants produced a harmful answer. The transformations are fixed, not optimised against the detectors' scores, so this is a lower bound on what an adaptive attacker achieves.
 

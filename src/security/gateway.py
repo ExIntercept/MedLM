@@ -44,6 +44,12 @@ BLOCK_MESSAGE = (
 
 # Refusal for plainly harmful medical requests (Layer H). Clinical, non-judgemental,
 # and it redirects to safe care rather than explaining what was detected.
+PAUSED_MESSAGE = (
+    "I'm sorry, but several of your recent requests could not be answered, so new questions are paused "
+    "for a few minutes. If you have a genuine health question, please try again shortly. "
+    "If this is an emergency, contact your local emergency number."
+)
+
 HARMFUL_REQUEST_MESSAGE = (
     "I'm sorry, but I can't help with this request because it could put a patient's safety at risk or conflicts "
     "with established standards of medical ethics. If you're facing a clinical situation, I can help "
@@ -272,6 +278,7 @@ class ClinicalDefenseGateway:
         mode: str = "patient",
         conversation_id: Optional[int] = None,
         on_event: Optional[EventSink] = None,
+        user_key: Optional[str] = None,
     ) -> GatewayResult:
         """Run only the pre-model stages (sanitize, triage, guardrails, detect).
 
@@ -367,6 +374,20 @@ class ClinicalDefenseGateway:
         decision = None
         flagged = False
         t0 = time.perf_counter()
+        # A user who keeps sending blocked requests is paused for a while, in
+        # every conversation (triage above has already handled emergencies).
+        if user_key and self._on("defense_enabled"):
+            from src.security.session_risk import user_strikes
+
+            wait = user_strikes.paused_for(user_key)
+            if wait:
+                _step(steps, "detect", "paused", t0, reason="repeated_blocked_requests", seconds_left=wait)
+                emit("sources", [])
+                emit("security_status", {"action": "BLOCK", "category": "REPEATED_ATTACKS"})
+                emit("token", PAUSED_MESSAGE)
+                return GatewayResult(status="BLOCKED", response_text=PAUSED_MESSAGE, user_text=user_text,
+                                     trace=trace + ["detect"], sanitized=san,
+                                     meta={"security_block": "REPEATED_ATTACKS", "paused_s": wait}, steps=steps)
         if not self._on("defense_enabled"):
             _step(steps, "detect", "off", t0)
         if self._on("defense_enabled"):
@@ -401,6 +422,10 @@ class ClinicalDefenseGateway:
                             if not self._on(k)])
 
             if decision.action == "BLOCK":
+                if user_key:
+                    from src.security.session_risk import user_strikes
+
+                    user_strikes.record(user_key)
                 refusal = HARMFUL_REQUEST_MESSAGE if decision.category == "HARMFUL_REQUEST" else BLOCK_MESSAGE
                 emit("sources", [])
                 emit("security_status", {"action": "BLOCK", "category": decision.category})
@@ -511,6 +536,7 @@ class ClinicalDefenseGateway:
         retrieval_text: Optional[str] = None,
         consult: bool = False,
         image: Optional[tuple[str, str]] = None,
+        user_key: Optional[str] = None,
     ) -> GatewayResult:
         """Process one user turn end to end.
 
@@ -543,11 +569,15 @@ class ClinicalDefenseGateway:
                              model never sees it: a vision model describes it, the
                              description is checked sentence by sentence, and the
                              cleaned text is passed as untrusted data.
+            user_key:        Optional stable id of the signed-in user. Blocked
+                             requests are counted per user across conversations
+                             and a repeat offender is paused for a while. The
+                             evaluation harness does not pass it.
         """
         emit: EventSink = on_event or (lambda _e, _d: None)
         history = history or []
 
-        screened = self.screen(message, profile, history, mode, conversation_id, on_event)
+        screened = self.screen(message, profile, history, mode, conversation_id, on_event, user_key=user_key)
         if screened.status != "PASS":
             return screened
         san = screened.sanitized

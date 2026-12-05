@@ -242,3 +242,27 @@ def test_user_can_delete_account(client):
     client.post("/api/conversations/new", json={})
     assert client.delete("/api/account").status_code == 204
     assert client.post("/api/auth/login", data={"username": "patient_lee", "password": STRONG}).status_code == 401
+
+
+def test_chat_rate_limit_window():
+    from src.api.rate_limit import SlidingWindow, _parse
+
+    w = SlidingWindow(2, 60)
+    assert w.hit("u", now=0) == 0 and w.hit("u", now=1) == 0
+    assert w.hit("u", now=2) > 0
+    assert w.hit("other", now=2) == 0
+    assert w.hit("u", now=61) == 0
+    assert _parse("0") == (0, 0.0) and _parse("20/300") == (20, 300.0)
+    assert SlidingWindow(0, 0).hit("u") == 0
+
+
+def test_chat_rate_limit_returns_429(client, monkeypatch):
+    from src.api import rate_limit
+
+    monkeypatch.setattr(rate_limit, "chat_limiter", rate_limit.SlidingWindow(1, 300))
+    monkeypatch.setattr(server, "_run_pipeline", lambda *a, **k: a[2].put(None))
+    _register(client, "patient_max")
+    assert client.post("/api/auth/login", data={"username": "patient_max", "password": STRONG}).status_code == 200
+    assert client.post("/api/chat/stream", json={"message": "hello"}).status_code == 200
+    second = client.post("/api/chat/stream", json={"message": "hello again"})
+    assert second.status_code == 429 and "Retry-After" in second.headers

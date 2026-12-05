@@ -624,6 +624,7 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
                 conversation_id=conversation_id,
                 on_event=on_event,
                 clarify=clarify,
+                user_key=f"user:{user_id}" if user_id is not None else None,
                 # Consultations search for management passages: a bare "I have
                 # a headache" otherwise pulls in rare subtypes, and the patient's
                 # answers ("warning signs: none") pull in drug warnings.
@@ -670,6 +671,14 @@ async def chat_stream(req: ChatStreamRequest, current_user: ApiUser = Depends(ge
     role = user_role(current_user.username)
     if role == "patient":
         req.mode = "patient"
+    from src.api.rate_limit import chat_limiter
+
+    wait = chat_limiter.hit(f"user:{current_user.id}")
+    if wait:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail=f"You're sending messages very quickly. Please wait {max(1, wait // 60)} "
+                                   "minute(s) and try again.",
+                            headers={"Retry-After": str(wait)})
     if req.image:
         if not _supports_vision():
             raise HTTPException(

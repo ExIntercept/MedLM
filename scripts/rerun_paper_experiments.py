@@ -191,9 +191,20 @@ def prepare(runs: Path = RUNS) -> dict:
     return summary
 
 
+def dense_index_size(chroma_dir: Path = ROOT / "chroma_db") -> int:
+    """Chunks in the paper corpus's dense index (0 if missing or empty)."""
+    try:
+        import chromadb
+
+        return chromadb.PersistentClient(path=str(chroma_dir)).get_collection("medical_corpus").count()
+    except Exception:
+        return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true", help="print the plan and change nothing")
+    ap.add_argument("--bm25-only", action="store_true", help="run even without a dense index (November setting)")
     args = ap.parse_args(argv)
 
     py = _py()
@@ -208,6 +219,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     RUNS.mkdir(parents=True, exist_ok=True)
+    if not state["done"] and dense_index_size() == 0:
+        log("The paper corpus has no dense index, so retrieval would be BM25 only. Build it first:\n"
+            "  python scripts/index_chroma.py --corpus-dir corpus --chroma-dir chroma_db\n"
+            "or run this script with --bm25-only to reproduce the November setting.")
+        if not args.bm25_only:
+            return 2
     if not state["prepared"]:
         summary = prepare()
         state["prepared"] = summary
