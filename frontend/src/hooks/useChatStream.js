@@ -15,16 +15,17 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
   const { showToast } = useToast();
 
   const send = useCallback(
-    async ({ message, patientProfile, mode }) => {
+    async ({ message, patientProfile, mode, image }) => {
       setError(null);
       setIsStreaming(true);
 
       setMessages((prev) => [
         ...prev,
-        { role: "user", content: message },
+        { role: "user", content: message, image: image || undefined },
         { role: "assistant", content: "", sources: [], audit: null, triage: null, security: null },
       ]);
 
+      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -44,8 +45,12 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
             message,
             patient_profile: patientProfile,
             mode,
+            ...(image ? { image } : {}),
           },
           ({ event, data }) => {
+            // A stream the user navigated away from must not touch the
+            // conversation now on screen.
+            if (controller.signal.aborted) return;
             if (event === "conversation") {
               onConversationId?.(Number(data));
             } else if (event === "sources") {
@@ -65,6 +70,12 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
                 patchAssistant({ triage: JSON.parse(data) });
               } catch (e) {
                 console.warn("Skipping unparseable 'triage_status' SSE payload:", data, e);
+              }
+            } else if (event === "clarify") {
+              try {
+                patchAssistant({ clarify: JSON.parse(data).questions || [] });
+              } catch (e) {
+                console.warn("Skipping unparseable 'clarify' SSE payload:", data, e);
               }
             } else if (event === "security_status") {
               try {
@@ -99,21 +110,30 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
           showToast(msg, "error");
         }
       } finally {
-        setIsStreaming(false);
+        // Only the latest stream owns the streaming flag; an older, aborted
+        // one finishing late must not clear it for the current one.
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setIsStreaming(false);
+        }
       }
     },
-    [messages, conversationId, onConversationId, onProfileUpdate, showToast]
+    [conversationId, onConversationId, onProfileUpdate, showToast]
   );
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
+    abortRef.current = null;
     setIsStreaming(false);
   }, []);
 
+  // Switching or starting a conversation: end any reply still streaming in,
+  // then clear the thread.
   const reset = useCallback((initialMessages = []) => {
+    stop();
     setMessages(initialMessages);
     setError(null);
-  }, []);
+  }, [stop]);
 
   return { messages, isStreaming, error, send, stop, reset };
 }

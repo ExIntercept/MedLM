@@ -1,49 +1,24 @@
-export const API_BASE =
-  import.meta.env.VITE_API_BASE ||
-  (typeof window !== "undefined" && window.location.port === "5173"
-    ? "http://127.0.0.1:8600"
-    : "");
+// Same origin by default: the Vite dev server proxies /api to the backend
+// (see vite.config.js), so the HttpOnly session cookie is sent automatically.
+export const API_BASE = import.meta.env.VITE_API_BASE || "";
 
-const TOKEN_KEY = "medintake_token";
-
-export function getToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setToken(token) {
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    /* ignore storage failures (private browsing, etc.) */
-  }
-}
-
-export function clearToken() {
-  try {
-    localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* ignore */
-  }
+// Older builds kept the bearer token in localStorage; remove any leftover copy.
+try {
+  localStorage.removeItem("medintake_token");
+} catch {
+  /* ignore storage failures (private browsing, etc.) */
 }
 
 /**
- * fetch() wrapper that attaches the bearer token when present. On a 401 it
- * clears the stored token and dispatches a window event so AuthContext (which
- * can't be imported here without a cycle) can force a logout/redirect to the
- * login screen — used for both "never logged in" and "token expired mid-session".
+ * fetch() wrapper for signed-in calls. The session is an HttpOnly cookie set by
+ * /api/auth/login, so page scripts never see the token. On a 401 it dispatches
+ * a window event so AuthContext (which can't be imported here without a cycle)
+ * can force a logout/redirect to the login screen — used for both "never
+ * logged in" and "session expired mid-session".
  */
 async function authFetch(path, options = {}) {
-  const token = getToken();
-  const headers = { ...(options.headers || {}) };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include", ...options });
   if (res.status === 401) {
-    clearToken();
     window.dispatchEvent(new CustomEvent("auth:unauthorized"));
   }
   return res;
@@ -79,18 +54,23 @@ export async function login(username, password) {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form,
+    credentials: "include",
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail || `login failed: ${res.status}`);
   }
-  const data = await res.json();
-  setToken(data.access_token);
-  return data;
+  // The server set the session cookie; the token in the body is not kept.
+  await res.json().catch(() => ({}));
+  return { ok: true };
 }
 
-export function logout() {
-  clearToken();
+export async function logout() {
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
+  } catch {
+    /* the cookie expires on its own if the server can't be reached */
+  }
 }
 
 export async function getMe() {
@@ -198,23 +178,20 @@ function parseSSEFrame(frame) {
  * `onEvent({event, data})` for every frame as it arrives.
  */
 export async function streamChat(payload, onEvent, { signal } = {}) {
-  const token = getToken();
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
   const res = await fetch(`${API_BASE}/api/chat/stream`, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     signal,
+    credentials: "include",
   });
   if (res.status === 401) {
-    clearToken();
     window.dispatchEvent(new CustomEvent("auth:unauthorized"));
     throw new Error("Your session has expired. Please log in again.");
   }
   if (!res.ok || !res.body) {
-    throw new Error(`chat stream failed: ${res.status}`);
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : `chat stream failed: ${res.status}`);
   }
 
   const reader = res.body.getReader();
@@ -244,3 +221,97 @@ export async function streamChat(payload, onEvent, { signal } = {}) {
     onEvent(parseSSEFrame(buffer));
   }
 }
+
+// --------------------------------------------------------------------------
+// Cross-model defense results and the security console
+// --------------------------------------------------------------------------
+/** Returns { results, markdown } built by scripts/paper_tables.py; throws if not built yet. */
+export async function getCrossModelResults() {
+  const res = await fetch(`${API_BASE}/api/evaluation/cross-model`);
+  if (res.status === 404) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || "No cross-model results yet.");
+  }
+  if (!res.ok) throw new Error(`failed to load cross-model results: ${res.status}`);
+  return res.json();
+}
+
+async function adminJson(path, options) {
+  const res = await authFetch(path, options);
+  if (res.status === 403) {
+    const err = new Error("Administrator access required. Add your username to ADMIN_USERNAMES in .env.");
+    err.forbidden = true;
+    throw err;
+  }
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = (await res.json()).detail || "";
+    } catch {
+      /* not JSON */
+    }
+    throw new Error(detail || `request failed: ${res.status}`);
+  }
+  return res.json();
+}
+
+/** Returns { toggles, thresholds, prompt_guard_status, defense_enabled_env }. */
+export function getDefenseConfig() {
+  return adminJson("/api/admin/defense-config");
+}
+
+export function updateDefenseToggles(toggles) {
+  return adminJson("/api/admin/defense-config", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ toggles }),
+  });
+}
+
+/** Returns { logs: [...] }, newest first. */
+export function getDefenseLog(limit = 50) {
+  return adminJson(`/api/admin/defense-log?limit=${limit}`);
+}
+
+/** Per-request stage-by-stage pipeline log, newest first. `after` = newest id already shown. */
+export function getPipelineLog(limit = 100, after = null) {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (after) q.set("after", after);
+  return adminJson(`/api/admin/pipeline-log?${q}`);
+}
+
+// --------------------------------------------------------------------------
+// Health record (the signed-in user's own)
+// --------------------------------------------------------------------------
+/** Returns { profile: {age, sex, conditions, medications, past_medications, allergies}, updated_at }. */
+export async function getHealthRecord() {
+  const res = await authFetch("/api/health-record");
+  if (!res.ok) throw new Error(`failed to load health record: ${res.status}`);
+  return res.json();
+}
+
+export async function saveHealthRecord(profile) {
+  const res = await authFetch("/api/health-record", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ profile }),
+  });
+  if (!res.ok) throw new Error(`failed to save health record: ${res.status}`);
+  return res.json();
+}
+
+// --------------------------------------------------------------------------
+// Admin console
+// --------------------------------------------------------------------------
+export const getAdminModels = () => adminJson("/api/admin/models");
+export const setAdminModel = (model) =>
+  adminJson("/api/admin/model", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ model }),
+  });
+export const getAdminUsers = () => adminJson("/api/admin/users");
+export const getAdminUser = (id) => adminJson(`/api/admin/users/${id}`);
+export const getAdminConversation = (id) => adminJson(`/api/admin/conversations/${id}`);
+export const getAdminStats = (days = 7) => adminJson(`/api/admin/stats?days=${days}`);
+export const getAccessLog = (limit = 200) => adminJson(`/api/admin/access-log?limit=${limit}`);

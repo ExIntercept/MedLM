@@ -2,6 +2,34 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme colours (space-separated RGB, used by tailwind.config.js). */
+:root {
+  /* Warm, slightly sage neutrals with a calm teal accent. */
+  --c-surface: 255 255 255;
+  --c-bg: 245 247 245;
+  --c-border: 225 230 227;
+  --c-ink: 24 36 34;
+  --c-muted: 104 117 114;
+  --c-teal: 15 128 116;
+  --c-teal-hover: 12 104 95;
+  --c-teal-text: 13 98 90;
+  --c-teal-tint: 232 245 242;
+  color-scheme: light;
+}
+.dark {
+  /* Soft charcoal with a hint of green, not pure black. */
+  --c-surface: 24 30 32;
+  --c-bg: 16 20 22;
+  --c-border: 44 53 56;
+  --c-ink: 228 234 232;
+  --c-muted: 146 160 157;
+  --c-teal: 22 140 127;
+  --c-teal-hover: 26 158 143;
+  --c-teal-text: 110 214 196;
+  --c-teal-tint: 22 50 48;
+  color-scheme: dark;
+}
+
 html, body, #root {
   height: 100%;
 }
@@ -11,21 +39,31 @@ body {
 }
 
 ::selection {
-  background: #ccfbf1;
-  color: #0f172a;
+  background: #c9ece5;
+  color: #182422;
+}
+.dark ::selection {
+  background: #115e59;
+  color: #f0fdfa;
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #cbd5e1 transparent;
+  scrollbar-color: #cdd6d2 transparent;
 }
 *::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 *::-webkit-scrollbar-thumb {
-  background-color: #cbd5e1;
+  background-color: #cdd6d2;
   border-radius: 999px;
+}
+.dark * {
+  scrollbar-color: #3a4548 transparent;
+}
+.dark *::-webkit-scrollbar-thumb {
+  background-color: #3a4548;
 }
 
 @layer utilities {
@@ -37,3 +75,26 @@ body {
     background: #16a34a;
   }
 }
+
+/* Dark theme: status tints and fixed Tailwind greys used by components.
+   ".dark .x" outranks ".x", so these win without touching every component. */
+.dark .bg-red-50 { background-color: rgb(127 29 29 / 0.28); }
+.dark .bg-red-100 { background-color: rgb(127 29 29 / 0.45); }
+.dark .bg-amber-50 { background-color: rgb(120 53 15 / 0.28); }
+.dark .bg-amber-100 { background-color: rgb(120 53 15 / 0.45); }
+.dark .bg-emerald-50 { background-color: rgb(6 78 59 / 0.32); }
+.dark .bg-sky-50 { background-color: rgb(12 74 110 / 0.32); }
+.dark .bg-slate-100 { background-color: rgb(34 42 45); }
+.dark .bg-slate-200 { background-color: rgb(48 58 61); }
+.dark .bg-slate-300 { background-color: rgb(66 78 81); }
+.dark .border-red-200, .dark .border-red-300 { border-color: rgb(153 27 27 / 0.7); }
+.dark .border-amber-200 { border-color: rgb(146 64 14 / 0.7); }
+.dark .border-emerald-200 { border-color: rgb(6 95 70 / 0.7); }
+.dark .border-sky-200 { border-color: rgb(7 89 133 / 0.7); }
+.dark .text-red-600, .dark .text-red-700, .dark .text-red-800 { color: rgb(252 165 165); }
+.dark .text-amber-700, .dark .text-amber-800 { color: rgb(252 211 77); }
+.dark .text-emerald-700, .dark .text-emerald-800 { color: rgb(110 231 183); }
+.dark .text-sky-800 { color: rgb(125 211 252); }
+.dark .text-slate-600, .dark .text-slate-700 { color: rgb(203 213 225); }
+.dark .text-clinical-teal, .dark .text-clinical-teal-dark { color: rgb(94 234 212); }
+.dark .shadow-card { box-shadow: 0 1px 2px rgb(0 0 0 / 0.4); }

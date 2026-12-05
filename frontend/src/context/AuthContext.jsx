@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { getMe, getToken, login as apiLogin, logout as apiLogout, register as apiRegister } from "../lib/api";
+import { getMe, login as apiLogin, logout as apiLogout, register as apiRegister } from "../lib/api";
 
 const AuthContext = createContext(null);
 
@@ -7,12 +7,9 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
+  // The session cookie is HttpOnly, so the only way to know whether we are
+  // signed in is to ask the server.
   const refreshMe = useCallback(async () => {
-    if (!getToken()) {
-      setUser(null);
-      setLoading(false);
-      return;
-    }
     try {
       setUser(await getMe());
     } catch {
@@ -46,8 +43,8 @@ export function AuthProvider({ children }) {
   }, [refreshMe]);
 
   const logout = useCallback(() => {
-    apiLogout();
     setUser(null);
+    apiLogout();
   }, []);
 
   return (

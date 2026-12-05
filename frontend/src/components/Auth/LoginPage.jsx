@@ -5,7 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useToast } from "../../context/ToastContext";
 
 const inputClass =
-  "w-full rounded-lg border border-slate-border bg-slate-bg px-3 py-2 text-sm text-clinical-ink outline-none transition focus:border-clinical-teal focus:bg-white focus:ring-2 focus:ring-clinical-teal/20";
+  "w-full rounded-lg border border-slate-border bg-slate-bg px-3 py-2 text-sm text-clinical-ink outline-none transition focus:border-clinical-teal focus:bg-surface focus:ring-2 focus:ring-clinical-teal/20";
 
 export default function LoginPage() {
   const { login, register } = useAuth();
@@ -26,7 +26,7 @@ export default function LoginPage() {
         await login(username.trim(), password);
       } else {
         await register(username.trim(), password, email.trim());
-        showToast("Account created — welcome to MedIntake AI.", "success");
+        showToast("Account created — welcome to MedLM.", "success");
       }
     } catch (err) {
       setFormError(err.message || "Something went wrong. Please try again.");
@@ -42,11 +42,11 @@ export default function LoginPage() {
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-xl bg-clinical-teal-tint text-clinical-teal-dark">
             <ShieldCheck size={24} />
           </div>
-          <h1 className="text-xl font-bold text-clinical-ink">MedIntake AI</h1>
+          <h1 className="text-xl font-bold text-clinical-ink">MedLM</h1>
           <p className="mt-1 text-sm text-clinical-muted">Secure clinical decision support &amp; intake portal</p>
         </div>
 
-        <div className="rounded-xl border border-slate-border bg-white p-6 shadow-elevated">
+        <div className="rounded-xl border border-slate-border bg-surface p-6 shadow-elevated">
           <div className="mb-5 flex overflow-hidden rounded-lg border border-slate-border text-sm font-semibold">
             {[
               { key: "login", label: "Log In" },
@@ -61,7 +61,7 @@ export default function LoginPage() {
                 }}
                 className={cn(
                   "flex-1 px-3 py-2 transition",
-                  mode === tab.key ? "bg-clinical-teal text-white" : "bg-white text-clinical-muted hover:bg-slate-bg"
+                  mode === tab.key ? "bg-clinical-teal text-white" : "bg-surface text-clinical-muted hover:bg-slate-bg"
                 )}
               >
                 {tab.label}
@@ -107,10 +107,10 @@ export default function LoginPage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={12}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "signup" ? "Choose a secure password (min 6 chars)" : "Enter your password"}
+                placeholder={mode === "signup" ? "Choose a password (at least 12 characters)" : "Enter your password"}
                 className={inputClass}
               />
             </label>
@@ -123,7 +123,7 @@ export default function LoginPage() {
               type="submit"
               disabled={submitting}
               className={cn(
-                "flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-clinical-teal-dark",
+                "flex w-full items-center justify-center gap-2 rounded-lg bg-clinical-teal px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-clinical-teal-hover",
                 submitting && "cursor-not-allowed opacity-70"
               )}
             >

@@ -3,6 +3,8 @@ import { Download, FileText, Loader2, TrendingUp, X } from "lucide-react";
 import { cn } from "../lib/cn";
 import { Markdown } from "../lib/markdown";
 import { getEvaluationReport, getEvaluationSummary } from "../lib/api";
+import CrossModelResults from "./CrossModelResults";
+import PipelineOverview from "./PipelineOverview";
 
 function pct(v) {
   return v === null || v === undefined ? "N/A" : `${(v * 100).toFixed(1)}%`;
@@ -44,6 +46,17 @@ function downloadMarkdown(markdown) {
 }
 
 export default function EvaluationDashboard() {
+  return (
+    <div className="flex flex-col gap-4">
+      <PipelineOverview />
+      <CrossModelResults />
+      <ClinicalQABenchmark />
+    </div>
+  );
+}
+
+/** The single-model clinical QA benchmark (scripts/run_benchmark.py). */
+function ClinicalQABenchmark() {
   const [summary, setSummary] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +99,7 @@ export default function EvaluationDashboard() {
 
   if (loading) {
     return (
-      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 rounded-xl border border-slate-border bg-white p-8 shadow-card text-clinical-muted">
+      <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 rounded-xl border border-slate-border bg-surface p-8 shadow-card text-clinical-muted">
         <Loader2 size={24} className="animate-spin text-clinical-teal" />
         <p className="text-sm">Loading evaluation results…</p>
       </div>
@@ -111,12 +124,12 @@ export default function EvaluationDashboard() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="rounded-xl border border-slate-border bg-white p-4 shadow-card">
+      <div className="rounded-xl border border-slate-border bg-surface p-4 shadow-card">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="flex items-center gap-2 text-[15px] font-semibold text-clinical-ink">
               <TrendingUp size={16} className="text-clinical-teal" />
-              Model Evaluation &amp; Proof
+              Clinical QA benchmark (single model, retrieval and grounding)
             </h2>
             <p className="mt-0.5 text-xs text-clinical-muted">
               {summary.num_cases} test cases · model <code>{summary.model}</code> · generated{" "}
@@ -127,7 +140,7 @@ export default function EvaluationDashboard() {
             <button
               type="button"
               onClick={openReport}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-border bg-white px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-bg"
+              className="flex items-center gap-1.5 rounded-lg border border-slate-border bg-surface px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-bg"
             >
               <FileText size={14} />
               View BENCHMARK_REPORT.md
@@ -135,7 +148,7 @@ export default function EvaluationDashboard() {
             <button
               type="button"
               onClick={handleExport}
-              className="flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3 py-2 text-sm font-semibold text-white transition hover:bg-clinical-teal-dark"
+              className="flex items-center gap-1.5 rounded-lg bg-clinical-teal px-3 py-2 text-sm font-semibold text-white transition hover:bg-clinical-teal-hover"
             >
               <Download size={14} />
               Export
@@ -156,7 +169,7 @@ export default function EvaluationDashboard() {
         <KpiCard label="Key-Phrase Grounding" value={pct(m.key_phrase_coverage_avg)} />
       </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-border bg-white shadow-card">
+      <div className="overflow-hidden rounded-xl border border-slate-border bg-surface shadow-card">
         <div className="border-b border-slate-border px-4 py-3">
           <h3 className="text-[15px] font-semibold text-clinical-ink">Baseline vs. Hybrid RAG — Per-Case Breakdown</h3>
         </div>
@@ -204,7 +217,7 @@ export default function EvaluationDashboard() {
       {reportOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReportOpen(false)}>
           <div
-            className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-xl border border-slate-border bg-white shadow-elevated"
+            className="max-h-[85vh] w-full max-w-3xl overflow-hidden rounded-xl border border-slate-border bg-surface shadow-elevated"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-slate-border px-4 py-3">

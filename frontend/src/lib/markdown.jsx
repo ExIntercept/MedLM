@@ -1,13 +1,17 @@
 // Minimal, dependency-free Markdown -> React renderer.
 // Supports the subset the clinical LLM actually emits: headings (### / ## / #),
-// bold (**text**), unordered list items (- item), horizontal rules (---), and
+// bold (**text**), italic (_text_), unordered list items (- item), horizontal rules (---), and
 // paragraphs. Deliberately avoids dangerouslySetInnerHTML.
 
 function renderInline(text, keyPrefix) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/g).filter(Boolean);
+  // Italic only for _text_ standing alone, so snake_case words stay as they are.
+  const parts = text.split(/(\*\*[^*]+\*\*|(?<![\w])_[^_\n]+_(?![\w]))/g).filter(Boolean);
   return parts.map((part, i) => {
     if (part.startsWith("**") && part.endsWith("**")) {
       return <strong key={`${keyPrefix}-${i}`}>{part.slice(2, -2)}</strong>;
+    }
+    if (part.length > 2 && part.startsWith("_") && part.endsWith("_")) {
+      return <em key={`${keyPrefix}-${i}`}>{part.slice(1, -1)}</em>;
     }
     return <span key={`${keyPrefix}-${i}`}>{part}</span>;
   });

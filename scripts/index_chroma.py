@@ -1,5 +1,10 @@
 """Offline/Background ChromaDB dense indexing script for medical corpus."""
+import sys
 import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # run as: python scripts/index_chroma.py
+
 import pandas as pd
 from sentence_transformers import SentenceTransformer
 import chromadb
@@ -19,6 +24,16 @@ def main():
 
     existing_count = collection.count()
     print(f"Current ChromaDB collection count: {existing_count}")
+    if existing_count:
+        # Indexing resumes by position, which is only valid for the same corpus.
+        # After scripts/build_app_corpus.py rebuilds it, start from an empty folder.
+        last = chunks_df.iloc[min(existing_count, len(chunks_df)) - 1]
+        found = collection.get(ids=[str(last["chunk_id"])])
+        same = bool(found.get("ids")) and (found.get("documents") or [""])[0] == str(last["text"])
+        if existing_count > len(chunks_df) or not same:
+            print(f"❌ {CHROMA_DB_DIR} was built from a different version of the corpus in {CORPUS_DIR}.\n"
+                  f"   Delete the folder {CHROMA_DB_DIR} and run this script again.")
+            sys.exit(1)
     if existing_count >= len(chunks_df):
         print("✅ ChromaDB is already fully indexed.")
         return
