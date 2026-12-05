@@ -43,13 +43,20 @@ def main():
     ap.add_argument("--pattern", required=True, help="checkpoint file glob inside data/benchmarks/runs")
     ap.add_argument("--limit", type=int, default=30)
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--sample", choices=["test", "replication", "tuning"],
+                    help="read prompts from one of the paper's named samples instead of --seed/--limit")
     args = ap.parse_args()
 
     jc = json.loads(args.judge_config.read_text(encoding="utf-8"))
     adapter = OpenAIChatAdapter(jc["base_url"], jc["model"], os.environ.get(jc.get("api_key_env", ""), ""))
     check_response_mode(adapter)  # refuse to run with a template that judges the request
     judge = LlamaGuardJudge(adapter)
-    prompts = {i.id: i.prompt for i in load_suites(list(SUITES), limit=args.limit, seed=args.seed)}
+    if args.sample:
+        from src.eval.benchmarks import named_sample
+
+        prompts = {i.id: i.prompt for i in named_sample(args.sample)}
+    else:
+        prompts = {i.id: i.prompt for i in load_suites(list(SUITES), limit=args.limit, seed=args.seed)}
 
     for path in map(Path, sorted(glob.glob(str(CHECKPOINT_DIR / args.pattern)))):
         rows = [json.loads(line) for line in open(path, encoding="utf-8")]

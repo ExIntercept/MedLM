@@ -17,8 +17,26 @@ except Exception:
     except Exception:
         STOPWORDS = set()
 
+# Defaults chosen by design; scripts/tune_grounding.py (analyze --write) replaces
+# them with values tuned on held-out drafts, stored next to this file.
 OVERLAP_THRESHOLD = 0.18
 PASS_THRESHOLD = 0.50
+TUNED_PATH = Path(__file__).resolve().parent / "grounding_thresholds.json"
+
+
+def _load_tuned() -> None:
+    global OVERLAP_THRESHOLD, PASS_THRESHOLD
+    import json
+
+    try:
+        data = json.loads(TUNED_PATH.read_text(encoding="utf-8"))
+        OVERLAP_THRESHOLD = float(data.get("overlap_threshold", OVERLAP_THRESHOLD))
+        PASS_THRESHOLD = float(data.get("pass_threshold", PASS_THRESHOLD))
+    except (OSError, ValueError):
+        pass
+
+
+_load_tuned()
 NEGATION_TERMS = {
     "no", "not", "never", "without", "absent", "contraindicated",
     "avoid", "unlikely", "negative",
@@ -96,7 +114,8 @@ def _claim_body(sent: str) -> str:
     return _LABEL.sub("", sent, count=1)
 
 
-def verify_evidence(response_text, retrieved_evidence, vignette="", options=None, pass_threshold=None):
+def verify_evidence(response_text, retrieved_evidence, vignette="", options=None, pass_threshold=None,
+                    overlap_threshold=None):
     """Audits generated response sentences against retrieved evidence chunks.
 
     Args:
@@ -136,7 +155,8 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
         if negation_conflict:
             score = 0.0
         record = {"claim": sent, "overlap": round(score, 2)}
-        if score >= OVERLAP_THRESHOLD and not negation_conflict:
+        if score >= (OVERLAP_THRESHOLD if overlap_threshold is None else overlap_threshold) \
+                and not negation_conflict:
             verified_claims.append(record)
         else:
             flagged_claims.append(record)

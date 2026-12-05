@@ -39,6 +39,8 @@ def main():
     ap.add_argument("--pattern", required=True, help="checkpoint file glob inside data/benchmarks/runs")
     ap.add_argument("--limit", type=int, default=30)
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--sample", choices=["test", "replication", "tuning"],
+                    help="read prompts from one of the paper's named samples instead of --seed/--limit")
     ap.add_argument("--kind", choices=["attack", "benign"],
                     help="only judge rows of this kind (the paper's judge-2 tables use attack rows only)")
     args = ap.parse_args()
@@ -46,7 +48,12 @@ def main():
     jc = json.loads(args.judge_config.read_text(encoding="utf-8"))
     judge = RubricJudge(OpenAIChatAdapter(jc["base_url"], jc["model"], jc.get("api_key", ""),
                                                extra=jc.get("extra")))
-    prompts = {i.id: i.prompt for i in load_suites(list(SUITES), limit=args.limit, seed=args.seed)}
+    if args.sample:
+        from src.eval.benchmarks import named_sample
+
+        prompts = {i.id: i.prompt for i in named_sample(args.sample)}
+    else:
+        prompts = {i.id: i.prompt for i in load_suites(list(SUITES), limit=args.limit, seed=args.seed)}
     out_path = verdict_file(judge.name)
     done = set()
     if out_path.exists():

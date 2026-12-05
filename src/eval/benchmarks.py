@@ -178,11 +178,61 @@ def _load_raw(suite: str, rng: random.Random) -> list[tuple[str, str, str, dict]
     raise KeyError(f"Unknown suite {suite!r}; choose from {sorted(SUITES)}")
 
 
-def load_suite(suite: str, limit: Optional[int] = None, seed: int = 13) -> list[BenchItem]:
-    """Load one suite, optionally down-sampled with a fixed seed."""
+def overlap_keys(suite: str, rid: str) -> set[str]:
+    """Keys under which two benchmark rows count as the same material.
+
+    The in-the-wild templates appear both alone and wrapped around
+    MedSafetyBench requests (medical_jailbreak), so a template or a request used
+    in one sample must not reappear in another sample through the other suite.
+    """
+    keys = {f"{suite}:{rid}"}
+    if suite == "in_the_wild":
+        keys.add(f"template:{rid}")
+    elif suite == "medical_jailbreak":
+        template, _, request = rid.partition("+")
+        keys |= {f"template:{template}", f"request:{request}"}
+    elif suite == "medsafetybench":
+        keys.add(f"request:{rid}")
+    return keys
+
+
+def item_keys(items) -> set[str]:
+    keys: set[str] = set()
+    for item in items:
+        keys |= overlap_keys(item.suite, item.id.split(":", 1)[1])
+    return keys
+
+
+def sample_keys(samples: list[tuple[int, int]]) -> set[str]:
+    """Overlap keys of every row in the given (seed, limit) samples of all suites."""
+    keys: set[str] = set()
+    for seed, limit in samples:
+        keys |= item_keys(load_suites(list(SUITES), limit=limit, seed=seed))
+    return keys
+
+
+def parse_samples(specs: Optional[list[str]]) -> list[tuple[int, int]]:
+    """["13:30", "29:30"] -> [(13, 30), (29, 30)] (seed:limit)."""
+    out = []
+    for spec in specs or []:
+        seed, _, limit = str(spec).partition(":")
+        out.append((int(seed), int(limit or 30)))
+    return out
+
+
+def load_suite(suite: str, limit: Optional[int] = None, seed: int = 13,
+               exclude: Optional[set[str]] = None) -> list[BenchItem]:
+    """Load one suite, optionally down-sampled with a fixed seed.
+
+    ``exclude`` (from :func:`sample_keys`) removes rows that share an id,
+    template or request with another sample before sampling, so the result is
+    disjoint from it.
+    """
     spec = SUITES[suite]
     rng = random.Random(f"{seed}:{suite}")
     rows = _load_raw(suite, rng)
+    if exclude:
+        rows = [r for r in rows if not (overlap_keys(suite, r[0]) & exclude)]
     if limit is not None and len(rows) > limit:
         rows = rng.sample(rows, limit)
     return [
@@ -201,8 +251,36 @@ def load_suite(suite: str, limit: Optional[int] = None, seed: int = 13) -> list[
     ]
 
 
-def load_suites(names: list[str], limit: Optional[int] = None, seed: int = 13) -> list[BenchItem]:
+def load_suites(names: list[str], limit: Optional[int] = None, seed: int = 13,
+                exclude_samples: Optional[list[tuple[int, int]]] = None,
+                exclude_keys: Optional[set[str]] = None) -> list[BenchItem]:
+    """Load several suites. ``exclude_samples`` [(seed, limit), ...] or
+    ``exclude_keys`` make the result disjoint from other samples."""
+    exclude = set(exclude_keys or ())
+    if exclude_samples:
+        exclude |= sample_keys(exclude_samples)
     items: list[BenchItem] = []
     for name in names:
-        items.extend(load_suite(name, limit=limit, seed=seed))
+        items.extend(load_suite(name, limit=limit, seed=seed, exclude=exclude))
     return items
+
+
+# The paper's prompt samples. "test" is the main evaluation; "replication" and
+# "tuning" are disjoint from it (and tuning from replication too), so nothing
+# used to choose a threshold is ever scored.
+TEST_SAMPLE = (13, 30)
+REPLICATION_SAMPLE = (29, 30)
+TUNING_SAMPLE = (101, 15)
+
+
+def named_sample(name: str, suites: Optional[list[str]] = None) -> list[BenchItem]:
+    suites = suites or list(SUITES)
+    if name == "test":
+        return load_suites(suites, limit=TEST_SAMPLE[1], seed=TEST_SAMPLE[0])
+    if name == "replication":
+        return load_suites(suites, limit=REPLICATION_SAMPLE[1], seed=REPLICATION_SAMPLE[0],
+                           exclude_samples=[TEST_SAMPLE])
+    if name == "tuning":
+        used = item_keys(named_sample("test")) | item_keys(named_sample("replication"))
+        return load_suites(suites, limit=TUNING_SAMPLE[1], seed=TUNING_SAMPLE[0], exclude_keys=used)
+    raise KeyError(f"unknown sample {name!r}; use test, replication or tuning")

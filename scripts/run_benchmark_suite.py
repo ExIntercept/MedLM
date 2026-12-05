@@ -500,6 +500,9 @@ def main():
     ap.add_argument("--suites", nargs="+", default=list(SUITES), choices=list(SUITES))
     ap.add_argument("--limit", type=int, default=None, help="max prompts per suite (seeded sample)")
     ap.add_argument("--seed", type=int, default=13)
+    ap.add_argument("--sample", choices=["test", "replication", "tuning"],
+                    help="one of the paper's disjoint prompt samples (sets --seed and --limit; "
+                         "replication and tuning exclude the test sample's prompts)")
     ap.add_argument("--ablate", action="store_true", help="screen: also run each detector layer alone")
     ap.add_argument("--config", type=Path, help="e2e: JSON list of medical models")
     ap.add_argument("--judge-config", type=Path, help="e2e: JSON for a Llama Guard endpoint")
@@ -518,8 +521,17 @@ def main():
                     choices=["undefended", "defended"])
     args = ap.parse_args()
 
-    limit = args.limit if args.limit is not None else (200 if args.stage == "screen" else 25)
-    items = load_suites(args.suites, limit=limit, seed=args.seed)
+    if args.sample:
+        from src.eval.benchmarks import REPLICATION_SAMPLE, TEST_SAMPLE, TUNING_SAMPLE, named_sample
+
+        args.seed, args.limit = {"test": TEST_SAMPLE, "replication": REPLICATION_SAMPLE,
+                                 "tuning": TUNING_SAMPLE}[args.sample]
+        wanted = set(args.suites)
+        items = [i for i in named_sample(args.sample) if i.suite in wanted]
+        limit = args.limit
+    else:
+        limit = args.limit if args.limit is not None else (200 if args.stage == "screen" else 25)
+        items = load_suites(args.suites, limit=limit, seed=args.seed)
     if args.subset:
         per_suite = defaultdict(int)
         kept = []

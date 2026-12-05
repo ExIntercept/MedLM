@@ -1,5 +1,15 @@
 # Paper revision checklist (December 2026)
 
+**Why the numbers change (for the authors; not for the paper text).** Two
+problems in the November setup were fixed on 5 December:
+1. The detector thresholds were never calibrated: `calibrate_defenses.py`
+   wrote fixed values and only measured them on 31 attacks and 26 benign
+   questions. They are now calibrated on ~1,500 held-out prompts.
+2. The grounding check was tuned on drafts whose prompts were 109 of 111 in the
+   test sample. It is now tuned on a disjoint tuning sample.
+The November numbers must not be reported; every defended number comes from
+the rerun.
+
 The gateway changed after the November runs. The methods text (Sections 4.4,
 4.5, 4.8, 4.10, 5) and the references are already updated. Everything below
 depends on the rerun (`scripts/rerun_paper_experiments.py`) and must be
@@ -58,3 +68,6 @@ updated from its outputs, not from the November numbers.
 - [ ] Section 4.5: retrieval is now hybrid (BM25 + dense); confirm the dense
       index was built (`python scripts/index_chroma.py --corpus-dir corpus
       --chroma-dir chroma_db`) before the rerun, and report its size
+- [ ] Section 4.4: fill the calibrated thresholds from CALIBRATION.md
+- [ ] Section 4.8: replace *[rerun]* with the chosen grounding thresholds and
+      their tuning-sample effect (GROUNDING_TUNING.md)

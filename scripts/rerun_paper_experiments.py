@@ -16,10 +16,12 @@ What it does:
      temperature 0 with a fixed seed) and the second judge's verdicts on them;
    - undefended image-test rows.
    Defended rows, ablation runs and their verdicts are regenerated.
-3. Runs, in the order of scripts/run_paper_pipeline.sh: the main run (defended
-   condition), the four ablations, the second judge, the image test, the
-   grounding-check tuning table (docs/paper/GROUNDING_TUNING.md, from the
-   captured drafts), then the tables, failure analysis and figures; then the
+3. Tunes on held-out data only: recalibrates the detector thresholds
+   (docs/paper/CALIBRATION.md) and re-tunes the grounding check on drafts from
+   the tuning sample (docs/paper/GROUNDING_TUNING.md).
+4. Runs, in the order of scripts/run_paper_pipeline.sh: the main run (defended
+   condition), the seven ablations, the second judge, the image test, the
+   tables, failure analysis and figures; then the
    adaptive-attack test, a second prompt sample (seed 29) on MedGemma, and a
    record of the exact model digests and package versions.
 
@@ -49,7 +51,7 @@ ABLATIONS = "e2e_*_seed13_limit30_temp0_*.jsonl"  # tagged ablation runs
 REPLICATION = "e2e_*_seed29_limit30_temp0.jsonl"  # second, independent prompt sample
 JUDGE2 = "judge2_*.jsonl"
 IMAGE = "image_attack.jsonl"
-SAVE_OUTPUT = {"grounding-check tuning table": "docs/paper/GROUNDING_TUNING.md"}
+SAVE_OUTPUT: dict = {}  # step name -> file for its printed output (none at present)
 STOCK_JUDGE_SLUG ="_guard-openai-chat-llama-guard3-8b_"
 AGENT_JUDGE_SLUG = "_guard-openai-chat-llama-guard3-agent-8b_"
 
@@ -78,6 +80,14 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
                  "--out", "docs/paper/ablation_raw"]
     j2 = [py, "scripts/second_judge.py", "--judge-config", "scripts/judge2_local.json", "--kind", "attack"]
     return [
+        # Tuning first, on held-out data only, so the main run uses the tuned values.
+        ("calibrate detector thresholds", [py, "scripts/calibrate_defenses.py"]),
+        ("grounding tuning: capture drafts", [py, "scripts/tune_grounding.py", "capture", "--sample", "tuning",
+                                              "--config", "scripts/cross_model_local.json"]),
+        ("grounding tuning: judge drafts", [py, "scripts/tune_grounding.py", "judge", "--sample", "tuning",
+                                            "--judge-config", "scripts/judge_local_agent.json"]),
+        ("grounding tuning: choose thresholds", [py, "scripts/tune_grounding.py", "analyze", "--sample", "tuning",
+                                                 "--write"]),
         ("main run (defended rows)", run + ["--config", "scripts/cross_model_local.json",
                                             "--judge-config", "scripts/judge_local_agent.json",
                                             "--limit", "30", "--temperature", "0", "--out", "docs/e2e_paper"]),
@@ -105,7 +115,6 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
         ("second judge: ablations", j2 + ["--pattern", ABLATIONS]),
         ("image test: run", [py, "scripts/image_attack_eval.py", "run"]),
         ("image test: report", [py, "scripts/image_attack_eval.py", "report"]),
-        ("grounding-check tuning table", [py, "scripts/tune_grounding.py", "analyze"]),
         ("tables", [py, "scripts/paper_tables.py"]),
         # --sheet redraws the human-review sample from the new defended answers
         # (the old sheet was never rated).
@@ -120,9 +129,9 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
         # whether the seed-13 sample was representative.
         ("replication sample (seed 29)", run + ["--config", "scripts/ablation_model.json",
                                                 "--judge-config", "scripts/judge_local_agent.json",
-                                                "--limit", "30", "--seed", "29", "--temperature", "0",
+                                                "--sample", "replication", "--temperature", "0",
                                                 "--out", "docs/paper/replication_seed29"]),
-        ("second judge: replication", j2 + ["--pattern", REPLICATION]),
+        ("second judge: replication", j2 + ["--pattern", REPLICATION, "--sample", "replication"]),
         ("replication tables", [py, "scripts/paper_tables.py", "--seed", "29",
                                 "--out", "docs/paper/replication_seed29"]),
         ("model and package versions", [py, "scripts/record_versions.py"]),
@@ -231,6 +240,11 @@ def main(argv: list[str] | None = None) -> int:
         STATE.write_text(json.dumps(state, indent=2), encoding="utf-8")
         log(f"prepared: {json.dumps(summary)}")
 
+    tuning = {n for n, _ in plan[:plan.index(next(x for x in plan if x[0].startswith("main run")))]}
+    if any(n not in state["done"] for n in tuning) and any(n.startswith(("main run", "ablation")) for n in state["done"]):
+        log("Tuning steps would run after experiments that used the old thresholds. Delete "
+            f"{STATE} to start over (results are backed up again).")
+        return 3
     env = {**os.environ, **PAPER_ENV}
     for name, cmd in plan:
         if name in state["done"]:
