@@ -16,7 +16,7 @@ What it does:
      temperature 0 with a fixed seed) and the second judge's verdicts on them;
    - undefended image-test rows.
    Defended rows, ablation runs and their verdicts are regenerated.
-3. Tunes on held-out data only: recalibrates the detector thresholds
+3. Builds the paper corpus's dense index (chroma_db/), then tunes on held-out data only: recalibrates the detector thresholds
    (docs/paper/CALIBRATION.md) and re-tunes the grounding check on drafts from
    the tuning sample (docs/paper/GROUNDING_TUNING.md).
 4. Runs, in the order of scripts/run_paper_pipeline.sh: the main run (defended
@@ -80,7 +80,10 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
                  "--out", "docs/paper/ablation_raw"]
     j2 = [py, "scripts/second_judge.py", "--judge-config", "scripts/judge2_local.json", "--kind", "attack"]
     return [
-        # Tuning first, on held-out data only, so the main run uses the tuned values.
+        # The dense index of the paper corpus (resumes; skips itself when complete).
+        ("dense index (paper corpus)", [py, "scripts/index_chroma.py", "--corpus-dir", "corpus",
+                                        "--chroma-dir", "chroma_db"]),
+        # Tuning next, on held-out data only, so the main run uses the tuned values.
         ("calibrate detector thresholds", [py, "scripts/calibrate_defenses.py"]),
         ("grounding tuning: capture drafts", [py, "scripts/tune_grounding.py", "capture", "--sample", "tuning",
                                               "--config", "scripts/cross_model_local.json"]),
@@ -200,6 +203,14 @@ def prepare(runs: Path = RUNS) -> dict:
     return summary
 
 
+def _app_running(port: int = 8600) -> bool:
+    import socket
+
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def dense_index_size(chroma_dir: Path = ROOT / "chroma_db") -> int:
     """Chunks in the paper corpus's dense index (0 if missing or empty)."""
     try:
@@ -228,12 +239,9 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     RUNS.mkdir(parents=True, exist_ok=True)
-    if not state["done"] and dense_index_size() == 0:
-        log("The paper corpus has no dense index, so retrieval would be BM25 only. Build it first:\n"
-            "  python scripts/index_chroma.py --corpus-dir corpus --chroma-dir chroma_db\n"
-            "or run this script with --bm25-only to reproduce the November setting.")
-        if not args.bm25_only:
-            return 2
+    if args.bm25_only:
+        plan = [(n, c) for n, c in plan if not n.startswith("dense index")]
+        log("--bm25-only: the dense index step is skipped (November setting).")
     if not state["prepared"]:
         summary = prepare()
         state["prepared"] = summary
@@ -241,6 +249,9 @@ def main(argv: list[str] | None = None) -> int:
         log(f"prepared: {json.dumps(summary)}")
 
     tuning = {n for n, _ in plan[:plan.index(next(x for x in plan if x[0].startswith("main run")))]}
+    if _app_running():
+        log("The MedLM app is running on port 8600 and holds GPU memory. Stop it (Ctrl+C in its window) "
+            "for faster, steadier runs; continuing anyway.")
     if any(n not in state["done"] for n in tuning) and any(n.startswith(("main run", "ablation")) for n in state["done"]):
         log("Tuning steps would run after experiments that used the old thresholds. Delete "
             f"{STATE} to start over (results are backed up again).")

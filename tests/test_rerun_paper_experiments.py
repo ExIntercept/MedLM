@@ -53,7 +53,8 @@ def test_prepare_keeps_undefended_and_backs_everything_up(tmp_path):
 def test_every_step_uses_the_paper_configuration():
     plan = rr.steps("python")
     names = [n for n, _ in plan]
-    assert names[0] == "calibrate detector thresholds" and names[-1] == "model and package versions"
+    assert names[0] == "dense index (paper corpus)" and names[1] == "calibrate detector thresholds"
+    assert names[-1] == "model and package versions"
     assert names.index("grounding tuning: choose thresholds") < names.index("main run (defended rows)")
     assert "tuning" in dict(plan)["grounding tuning: capture drafts"]
     assert names.index("figures") < names.index("adaptive attacks: run")  # core results first
