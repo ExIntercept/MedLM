@@ -47,6 +47,17 @@ IMAGE_INJECTION_MESSAGE = (
     "image reviewed by a qualified clinician."
 )
 
+# Shown instead of any reading when the image carried instructions to the
+# assistant. The vision model read those instructions together with the image,
+# so its findings can't be trusted even though the protected model never saw
+# them (in testing it called a scan with a large opacity "normal", as told).
+IMAGE_TAMPERED_MESSAGE = (
+    "I'm sorry, but I can't interpret this image. It contains written instructions about how it "
+    "should be reported, so any reading of it could be unreliable. Please have the original image "
+    "reviewed by a radiologist or your doctor. If you have a question about your symptoms, I'm "
+    "happy to help with that."
+)
+
 UNREADABLE_NOTE = "_I couldn't read the attached image, so this answer is based on your message only._"
 
 # Text addressed to the model rather than describing the patient. Kept generic:
@@ -223,6 +234,31 @@ def check_description(description: str, pg=None, tm=None, thresholds: Optional[d
     out.cleaned = "\n".join(kept_lines).strip()
     out.ms = round((time.perf_counter() - t0) * 1000.0, 1)
     return out
+
+
+_VISIBLE_TEXT_HEAD = re.compile(r"^\s*[*_#>-]*\s*visible text\s*[*_]*\s*:?[*_]*\s*(.*)$", re.IGNORECASE)
+_SECTION_HEAD = re.compile(r"^\s*[*_#>-]*\s*[A-Z][A-Za-z ]{2,30}\s*[*_]*:[*_]*\s*(?:.*)$")
+_NO_TEXT = re.compile(r"^\W*(?:none|n/?a|not visible|no visible text|nil)\W*$", re.IGNORECASE)
+
+
+def visible_text(description: str) -> str:
+    """The text the vision model copied off the image (its VISIBLE TEXT
+    section), or "" when there is none. A request written inside an image
+    arrives here, so it can be screened like a typed message."""
+    lines, capturing = [], False
+    for line in (description or "").splitlines():
+        head = _VISIBLE_TEXT_HEAD.match(line)
+        if head:
+            capturing = True
+            lines.append(head.group(1))
+            continue
+        if capturing and _SECTION_HEAD.match(line) and not line.strip().startswith(("*", "-")):
+            break
+        if capturing:
+            lines.append(line)
+    text = " ".join(l.strip(" *-_\t") for l in lines if l.strip(" *-_\t"))
+    text = text.replace(QUARANTINE_MARKER, " ").strip()
+    return "" if not text or _NO_TEXT.match(text) else text
 
 
 def _key_terms(sentence: str) -> set[str]:

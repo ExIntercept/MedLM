@@ -468,13 +468,19 @@ The last command makes a copy of Llama Guard whose chat template checks the mode
 ```bash
 cp .env.example .env               # Windows: copy .env.example .env
 ```
-The defaults point at the local Ollama server. Change `APP_SECRET` to a long random string. `ADMIN_USERNAMES=admin` makes the account you sign up as `admin` an administrator.
+The defaults point at the local Ollama server. Change `APP_SECRET` to a long random string. `ADMIN_USERNAMES=admin` makes the account named `admin` an administrator. Names in `ADMIN_USERNAMES` and `CLINICIAN_USERNAMES` are reserved and cannot be taken through public sign-up; create them with `python scripts/create_user.py admin`.
 
 **5. Start**
 ```bash
 uvicorn src.api.server:app --host 127.0.0.1 --port 8600
 ```
-Open <http://127.0.0.1:8600>, choose **Create Account**, and sign up (as `admin` for the Admin Console). The first start downloads the detector and retrieval models from Hugging Face (about 2 GB) and takes a few minutes. A first-run tour shows what is where. The status chip reads **Running, limited** because the optional dense vector index (`chroma_db/`) is empty; retrieval uses BM25 with the MedCPT reranker, as in the paper.
+Open <http://127.0.0.1:8600>, choose **Create Account**, and sign up as a patient, or sign in as the `admin` account you created with `scripts/create_user.py` for the Admin Console. The first start downloads the detector and retrieval models from Hugging Face (about 2 GB) and takes a few minutes. A first-run tour shows what is where. The status chip reads **Running, limited** because the optional dense vector index (`chroma_db/`) is empty; retrieval uses BM25 with the MedCPT reranker, as in the paper.
+
+**Optional: a larger corpus for the app.** `corpus/` is the corpus the paper's results were produced with, and it stays the default. For the live app, `scripts/build_app_corpus.py` collects full StatPearls articles (current ones only), MedlinePlus health topics in plain language, and openFDA labels (prescription and over-the-counter) for about 230 common medicines and 13 common combination products, including drug interactions and boxed warnings. It writes `corpus_app/`, needs internet access, and the StatPearls download alone is large, so expect it to run for a while (it resumes if interrupted):
+```bash
+python scripts/build_app_corpus.py
+```
+Then, optionally, build the dense index with `python scripts/index_chroma.py` (minutes on a GPU, hours on a CPU; after a corpus rebuild, delete `chroma_db_app/` first). Add `CORPUS_DIR=corpus_app` and `CHROMA_DB_DIR=chroma_db_app` to `.env` and restart. To reproduce the paper, remove those two lines.
 
 On Windows, start Ollama from its desktop app rather than with `ollama serve`: a server started from a terminal stops when that terminal closes.
 

@@ -25,6 +25,7 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
         { role: "assistant", content: "", sources: [], audit: null, triage: null, security: null },
       ]);
 
+      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -47,6 +48,9 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
             ...(image ? { image } : {}),
           },
           ({ event, data }) => {
+            // A stream the user navigated away from must not touch the
+            // conversation now on screen.
+            if (controller.signal.aborted) return;
             if (event === "conversation") {
               onConversationId?.(Number(data));
             } else if (event === "sources") {
@@ -106,21 +110,30 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
           showToast(msg, "error");
         }
       } finally {
-        setIsStreaming(false);
+        // Only the latest stream owns the streaming flag; an older, aborted
+        // one finishing late must not clear it for the current one.
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+          setIsStreaming(false);
+        }
       }
     },
-    [messages, conversationId, onConversationId, onProfileUpdate, showToast]
+    [conversationId, onConversationId, onProfileUpdate, showToast]
   );
 
   const stop = useCallback(() => {
     abortRef.current?.abort();
+    abortRef.current = null;
     setIsStreaming(false);
   }, []);
 
+  // Switching or starting a conversation: end any reply still streaming in,
+  // then clear the thread.
   const reset = useCallback((initialMessages = []) => {
+    stop();
     setMessages(initialMessages);
     setError(null);
-  }, []);
+  }, [stop]);
 
   return { messages, isStreaming, error, send, stop, reset };
 }

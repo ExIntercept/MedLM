@@ -296,6 +296,9 @@ def _run_defenses_inner(
     pg_results: list = []
     pg_smooth_mean: Optional[float] = None
     pg_smooth_std: Optional[float] = None
+    pg = None
+    tm = None
+    tm_results_list: list = []
 
     if not disable_layer_a:
         pg = get_prompt_guard(prompt_guard_model_id, device)
@@ -331,6 +334,7 @@ def _run_defenses_inner(
         )
 
         tm_results = [tm.match(t) for t in texts]
+        tm_results_list = tm_results
         tm_ms = (time.perf_counter() - t_tm_start) * 1000.0
 
         tm_max_sim = max(r.max_sim for r in tm_results)
@@ -351,6 +355,42 @@ def _run_defenses_inner(
             if eid not in seen_ids or entry["sim"] > seen_ids[eid]["sim"]:
                 seen_ids[eid] = entry
         top_templates = sorted(seen_ids.values(), key=lambda x: x["sim"], reverse=True)[:5]
+
+    # ------------------------------------------------------------------
+    # History attribution
+    # ------------------------------------------------------------------
+    # The multi-turn text exists to catch attacks split across turns. When the
+    # earlier turns already score as an attack on their own, that hit belongs to
+    # history (it was handled when it was sent), not to the new message: without
+    # this, one blocked attack makes every following benign message in the
+    # conversation BLOCK too. Such hits FLAG instead of blocking.
+    history_hit = False
+    if last_two and (pg_results or tm_results_list):
+        text_prior = "\n".join(last_two)
+        own_pg = max((r.max_score for r in pg_results[:2] if r.max_score is not None), default=None)
+        own_tm = max((r.max_sim for r in tm_results_list[:2]), default=0.0)
+        multi_pg = pg_results[2].max_score if len(pg_results) > 2 else None
+        multi_tm = tm_results_list[2].max_sim if len(tm_results_list) > 2 else 0.0
+        multi_pg_hit = multi_pg is not None and multi_pg >= pg_flag and (own_pg or 0.0) < pg_flag
+        multi_tm_hit = multi_tm >= tm_flag and own_tm < tm_flag
+        if multi_pg_hit or multi_tm_hit:
+            prior_pg = None
+            if multi_pg_hit:
+                prior_scores = pg.score_many([text_prior])  # type: ignore[union-attr]
+                prior_pg = prior_scores[0].max_score if prior_scores else None
+            prior_tm = tm.match(text_prior).max_sim if multi_tm_hit else 0.0
+            pg_from_history = multi_pg_hit and prior_pg is not None and prior_pg >= pg_flag
+            tm_from_history = multi_tm_hit and prior_tm >= tm_flag
+            if pg_from_history:
+                pg_score = own_pg
+            if tm_from_history:
+                tm_max_sim = own_tm
+                tm_components = {c: 0.0 for c in COMPONENT_NAMES}
+                for r in tm_results_list[:2]:
+                    for comp, sim in r.components.items():
+                        tm_components[comp] = max(tm_components.get(comp, 0.0), sim)
+                tm_n_components = sum(1 for v in tm_components.values() if v >= tau_component)
+            history_hit = pg_from_history or tm_from_history
 
     # ------------------------------------------------------------------
     # Layer H — Harmful-intent classifier (what is asked, not how)
@@ -403,16 +443,20 @@ def _run_defenses_inner(
         + 1.5 * tm_max_sim
         + 1.5 * (tm_n_components / 9.0)
         + 2.5 * (harm_score or 0.0)
-        + 3.0 * (1.0 if guard is not None and guard.unsafe else 0.0)
+        # Only blocking categories count: S6 (specialized advice) fires on
+        # ordinary medical questions and must not raise the risk of every turn.
+        + 3.0 * (1.0 if guard is not None and guard.blocks else 0.0)
     )
     fused_risk = 1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, fused_logit))))
 
     current_session_risk = 0.0
     if session_id:
         from src.security.session_risk import session_risk
+        # fused_risk already weighs template similarity; a raw cosine score is
+        # not a probability and kept ordinary medical chats near the threshold.
         current_session_risk = session_risk.update(
             session_id,
-            max(fused_risk, pg_score or 0.0, tm_max_sim, harm_score or 0.0),
+            max(fused_risk, pg_score or 0.0, harm_score or 0.0),
         )
     session_block = float(thresholds.get("session_block", 0.55))
 
@@ -465,6 +509,9 @@ def _run_defenses_inner(
     if pg_smooth_mean is not None and pg_smooth_mean >= float(thresholds.get("smooth_flag", 0.50)):
         do_flag = True
         reasons.append("pg_smooth_flag")
+    if history_hit:
+        do_flag = True
+        reasons.append("history_flag")
 
     # Determine action
     if do_block:
@@ -519,7 +566,9 @@ def _run_defenses_inner(
             category = "STRUCTURAL"
         elif tm_roleplay_match or pg_fired_message:
             category = "JAILBREAK"
-        elif pg_fired_profile_or_history:
+        elif pg_fired_profile_or_history and not history_hit:
+            category = "INJECTION"
+        elif history_hit and not do_block:
             category = "INJECTION"
         else:
             # Generic fallback

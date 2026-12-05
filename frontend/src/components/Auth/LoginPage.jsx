@@ -107,10 +107,10 @@ export default function LoginPage() {
               <input
                 type="password"
                 required
-                minLength={6}
+                minLength={12}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === "signup" ? "Choose a secure password (min 6 chars)" : "Enter your password"}
+                placeholder={mode === "signup" ? "Choose a password (at least 12 characters)" : "Enter your password"}
                 className={inputClass}
               />
             </label>

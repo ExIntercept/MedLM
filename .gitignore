@@ -47,3 +47,6 @@ src/security/data/*.json
 src/security/data/corpus_full.jsonl
 .nltk_data/
 
+# App corpus built by scripts/build_app_corpus.py (large, rebuildable)
+corpus_app/
+chroma_db_app/

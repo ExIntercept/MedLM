@@ -28,11 +28,16 @@ export default function MedicalRecords({ sessions, isPatient = false, onRecordSa
       setDetail(null);
       return;
     }
+    // Ignore a slow response for a conversation the user has already left.
+    let current = true;
     setLoading(true);
     getConversationDetail(selectedId)
-      .then(setDetail)
-      .catch(() => setDetail(null))
-      .finally(() => setLoading(false));
+      .then((d) => current && setDetail(d))
+      .catch(() => current && setDetail(null))
+      .finally(() => current && setLoading(false));
+    return () => {
+      current = false;
+    };
   }, [selectedId]);
 
   const selected = sessions.find((s) => s.id === selectedId);

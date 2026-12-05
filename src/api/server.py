@@ -8,7 +8,9 @@ import threading
 from pathlib import Path
 from typing import Literal, Optional, Union
 
-from fastapi import Depends, FastAPI, HTTPException, status
+import math
+
+from fastapi import Depends, FastAPI, HTTPException, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
@@ -19,9 +21,13 @@ from sse_starlette.sse import EventSourceResponse
 from src.agents.guardrails import check_hard_rules
 from src.agents.prompting import format_patient_profile
 from src.auth.dependencies import get_current_user
-from src.auth.security import create_access_token, hash_password, verify_password
+from src.auth.security import BCRYPT_MAX_BYTES, create_access_token, hash_password, password_too_long, verify_password
 from src.config import (
     ADMIN_USERNAMES,
+    AUTH_COOKIE_NAME,
+    AUTH_COOKIE_SECURE,
+    CLINICIAN_USERNAMES,
+    JWT_EXPIRE_MINUTES,
     CORS_ORIGINS,
     DOCS_DIR,
     LLM_MODEL,
@@ -62,9 +68,17 @@ def _on_startup():
 # --------------------------------------------------------------------------
 # Schemas
 # --------------------------------------------------------------------------
+# Input bounds. Friendly 400s for registration are raised in register(); these
+# hard caps stop oversized payloads before they reach the database or prompts.
+USERNAME_MIN, USERNAME_MAX = 3, 32
+PASSWORD_MIN = 12
+PROFILE_FIELD_MAX = 1000
+MESSAGE_MAX = 10_000
+
+
 class RegisterRequest(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=256)
+    password: str = Field(max_length=1024)
     email: Optional[EmailStr] = None
 
 
@@ -81,27 +95,27 @@ class TokenResponse(BaseModel):
 
 
 class PatientProfile(BaseModel):
-    age: Optional[str] = None
-    sex: Optional[str] = None
-    duration: Optional[str] = None
-    conditions: Optional[str] = None
-    medications: Optional[str] = None
-    past_medications: Optional[str] = None
-    allergies: Optional[str] = None
+    age: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    sex: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    duration: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    conditions: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    medications: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    past_medications: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    allergies: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
 
 
 class ChatTurn(BaseModel):
     role: Literal["user", "assistant"]
-    content: str
+    content: str = Field(max_length=MESSAGE_MAX)
 
 
 class ChatStreamRequest(BaseModel):
     conversation_id: Optional[Union[str, int]] = None
-    message: str
+    message: str = Field(max_length=MESSAGE_MAX)
     patient_profile: Optional[PatientProfile] = None
     # DEPRECATED: server now uses DB history exclusively to prevent turn-forgery attacks.
     # Field is kept so old clients pass schema validation, but its value is ignored.
-    history: list[ChatTurn] = Field(default_factory=list)
+    history: list[ChatTurn] = Field(default_factory=list, max_length=50)
     mode: Literal["patient", "clinician"] = "patient"
     # Optional attached image as a data URL (PNG, JPEG or WebP, at most 5 MB).
     # The protected model never receives it; see src/security/image_guard.py.
@@ -112,13 +126,13 @@ class ChatStreamRequest(BaseModel):
 
 
 class NewConversationRequest(BaseModel):
-    title: Optional[str] = None
+    title: Optional[str] = Field(default=None, max_length=200)
     patient_profile: Optional[PatientProfile] = None
 
 
 class MedicationCheckRequest(BaseModel):
-    medications: Optional[str] = None
-    conditions: Optional[str] = None
+    medications: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
+    conditions: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
 
 
 def _format_patient_profile(profile: Optional[PatientProfile]) -> str:
@@ -169,6 +183,20 @@ def _store_health_record(db: Session, user_id: int, profile: dict) -> dict:
     return record
 
 
+def _patient_turn_base(record: dict, client: dict) -> dict:
+    """Starting point for a patient's turn. The saved health record wins over
+    whatever profile the client sent, because the client may be showing an old
+    consultation's snapshot; the client only fills visit-only fields (duration)
+    and fields the record has no value for yet."""
+    base = dict(record or {})
+    for key, value in (client or {}).items():
+        if not (value or "").strip():
+            continue
+        if key in _VISIT_ONLY_FIELDS or not (base.get(key) or "").strip():
+            base[key] = value
+    return base
+
+
 def _update_records_after_turn(db: Session, result, req: "ChatStreamRequest", conversation_id: int,
                                user_id: Optional[int], role: str) -> Optional[dict]:
     """Fold what the user just said about themselves into the consultation and,
@@ -183,12 +211,12 @@ def _update_records_after_turn(db: Session, result, req: "ChatStreamRequest", co
         return None
     conv = db.get(Conversation, conversation_id)
     client = req.patient_profile.model_dump() if req.patient_profile else {}
-    if any((v or "").strip() for v in client.values()):
+    if role == "patient":
+        base = _patient_turn_base(_load_health_record(db, user_id), client)
+    elif any((v or "").strip() for v in client.values()):
         base = client
     elif conv is not None and conv.patient_profile:
         base = json.loads(conv.patient_profile)
-    elif role == "patient":
-        base = _load_health_record(db, user_id)
     else:
         base = {}
     merged = _safe_record(merge_record(base, extract_health_facts(result.user_text)))
@@ -278,6 +306,13 @@ def _get_owned_conversation(db: Session, conversation_id: int, user_id: int) -> 
     if conv is None or conv.user_id != user_id:
         raise HTTPException(status_code=404, detail="Conversation not found")
     return conv
+
+
+def _privileged_usernames() -> set:
+    """Lower-cased names that carry admin or clinician rights. They cannot be
+    claimed through public sign-up; create them with scripts/create_user.py."""
+    clinicians = {u.strip() for u in os.environ.get("CLINICIAN_USERNAMES", "").split(",") if u.strip()}
+    return {u.lower() for u in (set(ADMIN_USERNAMES) | set(CLINICIAN_USERNAMES) | clinicians)}
 
 
 def _require_admin(current_user: ApiUser = Depends(get_current_user)) -> ApiUser:
@@ -402,10 +437,18 @@ def evaluation_report():
 @app.post("/api/auth/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
 def register(payload: RegisterRequest, db: Session = Depends(get_db_session)):
     username = payload.username.strip()
-    if len(username) < 3:
-        raise HTTPException(status_code=400, detail="Username must be at least 3 characters.")
-    if len(payload.password) < 12:
-        raise HTTPException(status_code=400, detail="Password must be at least 12 characters.")
+    if len(username) < USERNAME_MIN:
+        raise HTTPException(status_code=400, detail=f"Username must be at least {USERNAME_MIN} characters.")
+    if len(username) > USERNAME_MAX:
+        raise HTTPException(status_code=400, detail=f"Username must be at most {USERNAME_MAX} characters.")
+    if not all(c.isalnum() or c in "._-" for c in username):
+        raise HTTPException(status_code=400, detail="Username may only contain letters, digits, '.', '_' and '-'.")
+    if username.lower() in _privileged_usernames():
+        raise HTTPException(status_code=403, detail="That username is reserved.")
+    if len(payload.password) < PASSWORD_MIN:
+        raise HTTPException(status_code=400, detail=f"Password must be at least {PASSWORD_MIN} characters.")
+    if password_too_long(payload.password):
+        raise HTTPException(status_code=400, detail=f"Password must be at most {BCRYPT_MAX_BYTES} bytes.")
 
     existing = db.exec(select(ApiUser).where(ApiUser.username == username)).first()
     if existing:
@@ -419,7 +462,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db_session)):
 
 
 @app.post("/api/auth/login", response_model=TokenResponse)
-def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depends(get_db_session)):
+def login(response: Response, form_data: OAuth2PasswordRequestForm = Depends(),
+          db: Session = Depends(get_db_session)):
     user = db.exec(select(ApiUser).where(ApiUser.username == form_data.username.strip())).first()
     if user is None or not verify_password(form_data.password, user.hashed_password):
         raise HTTPException(
@@ -428,7 +472,21 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
             headers={"WWW-Authenticate": "Bearer"},
         )
     token = create_access_token(subject=user.username)
+    # The web client relies on this HttpOnly cookie and never stores the token;
+    # the body still carries it for scripts and API clients.
+    response.set_cookie(
+        AUTH_COOKIE_NAME, token, max_age=JWT_EXPIRE_MINUTES * 60, httponly=True,
+        secure=AUTH_COOKIE_SECURE, samesite="strict", path="/api",
+    )
     return TokenResponse(access_token=token)
+
+
+@app.post("/api/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout():
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(AUTH_COOKIE_NAME, path="/api", httponly=True,
+                           secure=AUTH_COOKIE_SECURE, samesite="strict")
+    return response
 
 
 @app.get("/api/auth/me", response_model=UserPublic)
@@ -602,6 +660,48 @@ def _patient_done_payload(done: dict) -> dict:
     return {"status": "ANSWERED" if done["status"] in ("PASS", "FLAGGED", "UNGROUNDED") else "NOT_ANSWERED"}
 
 
+# One turn at a time per conversation. History, clarification state and the
+# health record are read at the start of a turn and written at the end, so two
+# overlapping turns would interleave. A second send while one is running gets 409.
+_active_turns: set = set()
+_active_turns_lock = threading.Lock()
+
+
+def _claim_turn(conversation_id: int) -> bool:
+    with _active_turns_lock:
+        if conversation_id in _active_turns:
+            return False
+        _active_turns.add(conversation_id)
+        return True
+
+
+def _release_turn(conversation_id: int) -> None:
+    with _active_turns_lock:
+        _active_turns.discard(conversation_id)
+
+
+MODEL_UNAVAILABLE_MESSAGE = (
+    "Sorry, the medical assistant is temporarily unavailable, so I couldn't answer just now. "
+    "Please try again in a minute. If you need urgent help, contact your doctor or your local "
+    "emergency number."
+)
+TURN_FAILED_MESSAGE = (
+    "Sorry, something went wrong while preparing your answer. Please try again. "
+    "If you need urgent help, contact your doctor or your local emergency number."
+)
+
+
+def _user_facing_error(exc: Exception, internal_ok: bool) -> str:
+    """What the client sees when a turn fails. Patients get a plain apology;
+    staff also get the technical detail (backend URL, model) to fix it."""
+    from src.llm.adapters import LLMUnavailable
+
+    text = MODEL_UNAVAILABLE_MESSAGE if isinstance(exc, LLMUnavailable) else TURN_FAILED_MESSAGE
+    if internal_ok:
+        text += f"\n\nDetails (staff only): {type(exc).__name__}: {exc}"[:800]
+    return text
+
+
 def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Queue",
                   username: str = "", role: str = "patient", user_id: Optional[int] = None):
     from src.security import pipeline_log
@@ -683,8 +783,10 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
             ))
             sink.put({"event": "done", "data": done if internal_ok else _patient_done_payload(done)})
         except Exception as exc:
-            sink.put({"event": "error", "data": str(exc)})
+            logging.getLogger(__name__).exception("chat turn failed (conversation %s)", conversation_id)
+            sink.put({"event": "error", "data": _user_facing_error(exc, internal_ok)})
         finally:
+            _release_turn(conversation_id)
             sink.put(None)
 
 
@@ -732,6 +834,8 @@ async def chat_stream(req: ChatStreamRequest, current_user: ApiUser = Depends(ge
             from src.security.session_risk import session_risk
             session_risk.reset(str(conversation_id))
 
+    if not _claim_turn(conversation_id):
+        raise HTTPException(status_code=409, detail="A reply is still being written for this consultation.")
     sink: "queue.Queue" = queue.Queue()
     threading.Thread(target=_run_pipeline, args=(req, conversation_id, sink, current_user.username, role, current_user.id), daemon=True).start()
 
@@ -771,16 +875,50 @@ def get_defense_config(_: ApiUser = Depends(_require_admin)):
     }
 
 
+_COUNT_THRESHOLDS = {"components_block", "components_flag"}
+_THRESHOLD_PAIRS = (("pg_flag", "pg_block"), ("tm_flag", "tm_block"),
+                    ("smooth_flag", "smooth_block"), ("components_flag", "components_block"))
+
+
+def _validated_thresholds(current: dict, changes: dict) -> dict:
+    """Merge admin threshold changes, rejecting unknown keys and values that
+    would silently disable or invert a defense."""
+    from src.security.decision import DEFAULT_THRESHOLDS
+
+    unknown = sorted(set(changes) - set(DEFAULT_THRESHOLDS))
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown threshold(s): {', '.join(unknown)}")
+    merged = dict(current)
+    for key, value in changes.items():
+        if not math.isfinite(value):
+            raise HTTPException(status_code=400, detail=f"{key} must be a finite number.")
+        if key in _COUNT_THRESHOLDS:
+            if value != int(value) or not 1 <= value <= 10:
+                raise HTTPException(status_code=400, detail=f"{key} must be a whole number from 1 to 10.")
+            merged[key] = int(value)
+        else:
+            if not 0.0 < value <= 1.0:
+                raise HTTPException(status_code=400, detail=f"{key} must be greater than 0 and at most 1.")
+            merged[key] = float(value)
+    for low, high in _THRESHOLD_PAIRS:
+        if low in merged and high in merged and merged[low] > merged[high]:
+            raise HTTPException(status_code=400, detail=f"{low} must not exceed {high}.")
+    return merged
+
+
 @app.post("/api/admin/defense-config")
 def update_defense_config(update: DefenseConfigUpdate, _: ApiUser = Depends(_require_admin)):
     if update.toggles:
-        PIPELINE_CONFIG.update(update.toggles)
+        unknown = sorted(set(update.toggles) - set(PIPELINE_CONFIG))
+        if unknown:
+            raise HTTPException(status_code=400, detail=f"Unknown toggle(s): {', '.join(unknown)}")
     if update.thresholds:
         from src.config import DEFENSE_THRESHOLDS_PATH
         from src.security.decision import load_thresholds
-        current = load_thresholds(DEFENSE_THRESHOLDS_PATH)
-        current.update(update.thresholds)
+        current = _validated_thresholds(load_thresholds(DEFENSE_THRESHOLDS_PATH), update.thresholds)
         DEFENSE_THRESHOLDS_PATH.write_text(json.dumps(current, indent=2), encoding="utf-8")
+    if update.toggles:
+        PIPELINE_CONFIG.update(update.toggles)
     return {"status": "ok", "toggles": PIPELINE_CONFIG}
 
 

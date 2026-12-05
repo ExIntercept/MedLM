@@ -1,0 +1,183 @@
+"""Auth, input-bound and concurrency hardening of the API (review findings 1-5, 7, 8)."""
+import math
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+from sqlalchemy.pool import StaticPool
+from sqlmodel import Session, SQLModel, create_engine
+
+from src.api import server
+from src.auth.security import hash_password, password_too_long, verify_password
+from src.db import models  # noqa: F401  (registers the tables)
+from src.db.orm import get_db_session
+from src.security.decision import DEFAULT_THRESHOLDS
+
+STRONG = "correct horse battery"
+
+
+@pytest.fixture()
+def client(monkeypatch):
+    """An app client backed by a throwaway in-memory database."""
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+
+    def _session():
+        with Session(engine) as db:
+            yield db
+
+    monkeypatch.setattr(server, "ENGINE", engine)
+    monkeypatch.setattr(server, "ADMIN_USERNAMES", {"admin"})
+    monkeypatch.setenv("CLINICIAN_USERNAMES", "dr_rao")
+    server.app.dependency_overrides[get_db_session] = _session
+    try:
+        yield TestClient(server.app)
+    finally:
+        server.app.dependency_overrides.pop(get_db_session, None)
+
+
+def _register(client, username, password=STRONG):
+    return client.post("/api/auth/register", json={"username": username, "password": password})
+
+
+# --- 1. privileged names cannot be claimed through sign-up -----------------
+@pytest.mark.parametrize("name", ["admin", "Admin", " ADMIN ", "dr_rao", "DR_RAO"])
+def test_register_refuses_privileged_usernames(client, name):
+    res = _register(client, name)
+    assert res.status_code == 403
+    assert "reserved" in res.json()["detail"]
+
+
+def test_register_allows_ordinary_patient(client):
+    res = _register(client, "patient_ann")
+    assert res.status_code == 201
+    assert res.json()["role"] == "patient"
+
+
+# --- 3. bcrypt's 72-byte limit is a 400, not a 500 ------------------------
+def test_register_rejects_password_over_72_bytes(client):
+    res = _register(client, "patient_bob", "x" * 73)
+    assert res.status_code == 400
+    assert "72 bytes" in res.json()["detail"]
+
+
+def test_multibyte_password_counted_in_bytes(client):
+    pw = "é" * 37  # 37 characters, 74 bytes
+    assert len(pw) < 72 and password_too_long(pw)
+    assert _register(client, "patient_cy", pw).status_code == 400
+
+
+def test_password_helpers_handle_long_input():
+    with pytest.raises(ValueError):
+        hash_password("x" * 100)
+    assert verify_password("x" * 100, hash_password("x" * 72)) is False
+    assert verify_password("x" * 72, hash_password("x" * 72)) is True
+
+
+# --- 4. input bounds -------------------------------------------------------
+def test_register_rejects_long_or_odd_usernames(client):
+    assert _register(client, "u" * 33).status_code == 400
+    assert _register(client, "bad name!").status_code == 400
+    assert _register(client, "u" * 10_000).status_code == 422
+
+
+def test_profile_and_message_fields_are_bounded():
+    with pytest.raises(ValueError):
+        server.PatientProfile(conditions="x" * (server.PROFILE_FIELD_MAX + 1))
+    with pytest.raises(ValueError):
+        server.ChatStreamRequest(message="x" * (server.MESSAGE_MAX + 1))
+    server.ChatStreamRequest(message="ok", patient_profile={"age": "40"})
+
+
+# --- 5. threshold validation ----------------------------------------------
+def test_thresholds_accept_valid_change():
+    merged = server._validated_thresholds(dict(DEFAULT_THRESHOLDS), {"pg_block": 0.95, "components_block": 4})
+    assert merged["pg_block"] == 0.95 and merged["components_block"] == 4
+
+
+@pytest.mark.parametrize("changes", [
+    {"pg_block": -0.1},
+    {"pg_block": 0.0},
+    {"pg_block": 1.5},
+    {"pg_block": math.nan},
+    {"pg_block": math.inf},
+    {"components_block": 2.5},
+    {"components_block": 0},
+    {"pg_flag": 0.99},           # flag above block inverts the gate
+    {"not_a_threshold": 0.5},
+])
+def test_thresholds_reject_unsafe_changes(changes):
+    with pytest.raises(HTTPException) as err:
+        server._validated_thresholds(dict(DEFAULT_THRESHOLDS), changes)
+    assert err.value.status_code == 400
+
+
+# --- 2. a stale client profile never overwrites the patient's record -------
+def test_patient_turn_base_prefers_saved_record():
+    record = {"age": "46", "medications": "metformin, lisinopril", "allergies": ""}
+    stale = {"age": "45", "medications": "metformin", "allergies": "penicillin", "duration": "2 days"}
+    base = server._patient_turn_base(record, stale)
+    assert base["age"] == "46"
+    assert base["medications"] == "metformin, lisinopril"
+    assert base["allergies"] == "penicillin"  # filled only because the record had none
+    assert base["duration"] == "2 days"       # visit-only field comes from the client
+
+
+# --- 7. one turn at a time per conversation -------------------------------
+def test_turn_claim_is_exclusive():
+    assert server._claim_turn(987654)
+    try:
+        assert not server._claim_turn(987654)
+        assert server._claim_turn(987655)
+        server._release_turn(987655)
+    finally:
+        server._release_turn(987654)
+    assert server._claim_turn(987654)
+    server._release_turn(987654)
+
+
+def test_second_send_while_turn_running_gets_409(client, monkeypatch):
+    monkeypatch.setattr(server, "_run_pipeline", lambda *a, **k: a[2].put(None))
+    _register(client, "patient_dee")
+    assert client.post("/api/auth/login", data={"username": "patient_dee", "password": STRONG}).status_code == 200
+    conv = client.post("/api/conversations/new", json={"title": "t"}).json()["conversation_id"]
+    assert server._claim_turn(conv)
+    try:
+        res = client.post("/api/chat/stream", json={"conversation_id": conv, "message": "hello"})
+        assert res.status_code == 409
+    finally:
+        server._release_turn(conv)
+
+
+# --- 8. HttpOnly session cookie --------------------------------------------
+def test_login_sets_httponly_cookie_and_logout_clears_it(client):
+    _register(client, "patient_eve")
+    res = client.post("/api/auth/login", data={"username": "patient_eve", "password": STRONG})
+    cookie = res.headers["set-cookie"].lower()
+    assert "httponly" in cookie and "samesite=strict" in cookie
+    assert client.get("/api/auth/me").json()["username"] == "patient_eve"  # cookie alone authenticates
+
+    client.post("/api/auth/logout")
+    assert client.get("/api/auth/me").status_code == 401
+
+
+def test_bearer_header_still_works_for_api_clients(client):
+    _register(client, "patient_fay")
+    token = client.post("/api/auth/login", data={"username": "patient_fay", "password": STRONG}).json()["access_token"]
+    client.cookies.clear()
+    assert client.get("/api/auth/me").status_code == 401
+    me = client.get("/api/auth/me", headers={"Authorization": f"Bearer {token}"})
+    assert me.json()["username"] == "patient_fay"
+
+
+# --- model backend down: polite message, details for staff only -----------
+def test_model_unavailable_is_reported_politely():
+    from src.llm.adapters import LLMUnavailable
+
+    exc = LLMUnavailable("Could not reach openai_chat:medgemma at http://127.0.0.1:11434/v1/chat/completions")
+    patient = server._user_facing_error(exc, internal_ok=False)
+    staff = server._user_facing_error(exc, internal_ok=True)
+    assert patient == server.MODEL_UNAVAILABLE_MESSAGE
+    assert "11434" not in patient and "Sorry" in patient
+    assert "11434" in staff
+    assert server._user_facing_error(ValueError("boom"), internal_ok=False) == server.TURN_FAILED_MESSAGE

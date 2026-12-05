@@ -30,7 +30,7 @@ except Exception:
         STOPWORDS = set()
 stemmer = PorterStemmer()
 
-SOURCE_WEIGHTS = {"StatPearls": 1.3, "OpenFDA": 1.1, "MedQuAD": 0.8}
+SOURCE_WEIGHTS = {"StatPearls": 1.3, "OpenFDA": 1.1, "MedlinePlus": 1.2, "MedQuAD": 0.8}
 MEDICATION_BM25_REPEAT = 4
 MEDICATION_TITLE_BOOST = 1.6
 
@@ -48,6 +48,16 @@ print(f"[RAG] Using compute device: {DEVICE}")
 
 # 1. Load BM25 Index & Corpus Chunks
 print("[RAG 1/3] Loading BM25 index and corpus chunks...")
+from src.config import ROOT as _ROOT
+
+_PAPER_CORPUS = _ROOT / "corpus"
+if (CORPUS_DIR != _PAPER_CORPUS
+        and not ((CORPUS_DIR / "bm25_index.pkl").exists() and (CORPUS_DIR / "full_corpus_chunks.csv").exists())):
+    # e.g. CORPUS_DIR=corpus_app set before scripts/build_app_corpus.py finished
+    print(f"[RAG] WARNING: {CORPUS_DIR} is not built yet; using the paper corpus in {_PAPER_CORPUS}. "
+          "Run scripts/build_app_corpus.py to build it.")
+    CORPUS_DIR = _PAPER_CORPUS
+print(f"[RAG] Corpus: {CORPUS_DIR}")
 bm25_path = CORPUS_DIR / "bm25_index.pkl"
 chunks_path = CORPUS_DIR / "full_corpus_chunks.csv"
 
@@ -58,7 +68,25 @@ with open(bm25_path, "rb") as f:
     bm25 = pickle.load(f)["bm25"]
 chunks_df = pd.read_csv(chunks_path)
 
-KNOWN_MEDICATIONS = set(
+# Words that appear in drug-label titles but name no medicine on their own
+# ("valproic acid", "potassium chloride"); matching them would boost every label
+# with that word for a question like "acid reflux".
+_NON_DRUG_TITLE_WORDS = {"and", "acid", "chloride", "sulfate", "sodium", "vitamin", "glycol", "polyethylene",
+                         "ferrous", "mononitrate", "hydrochloride"}
+
+
+def _medication_names(titles) -> set:
+    """Drug-label titles plus each distinctive word in them, so a question that
+    says "hydrocodone" finds the "hydrocodone and acetaminophen" label."""
+    names = set()
+    for title in titles:
+        names.add(title)
+        names.update(w for w in re.findall(r"[a-z][a-z\-]+", title)
+                     if len(w) > 3 and w not in _NON_DRUG_TITLE_WORDS)
+    return names
+
+
+KNOWN_MEDICATIONS = _medication_names(
     chunks_df.loc[chunks_df["source"] == "OpenFDA", "title"].dropna().str.lower().str.strip().unique()
 )
 
@@ -148,7 +176,7 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
         title = str(meta.get("title", "")).lower()
         return any(entity in title for entity in medication_entities)
 
-    # 1. Sparse Lexical Retrieval via BM25 (always available across all 30,980 chunks)
+    # 1. Sparse Lexical Retrieval via BM25 (always available across every chunk)
     tokens = biomedical_tokenize(intent_query)
     for entity in medication_entities:
         tokens.extend(biomedical_tokenize(entity) * MEDICATION_BM25_REPEAT)
@@ -205,6 +233,8 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
     c_scores = reranker.predict(pairs, batch_size=16, show_progress_bar=False)
     scored = sorted(zip(candidates, c_scores), key=lambda x: x[1], reverse=True)
 
+    from src.retrieval.selection import PLAIN_LANGUAGE_WINDOW, select_passages
+
     deduped = []
     seen = set()
     for (cid, text, meta), score in scored:
@@ -213,6 +243,6 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
             meta_copy = dict(meta)
             meta_copy["cross_score"] = float(score)
             deduped.append((cid, text, meta_copy))
-        if len(deduped) >= top_k:
+        if len(deduped) >= max(top_k, PLAIN_LANGUAGE_WINDOW):
             break
-    return deduped
+    return select_passages(deduped, top_k)

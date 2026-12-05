@@ -518,3 +518,20 @@ def test_consult_answer_is_redacted_not_withheld(stub_detectors):
     assert "controller therapy" in result.response_text
     assert "pollen" not in result.response_text
     assert next(s for s in result.steps if s["stage"] == "verify")["outcome"] == "redacted"
+
+
+def test_keep_verified_keeps_intro_line_with_its_bullets():
+    from src.security.gateway import _keep_verified
+
+    answer = ("Tension headache is common and usually harmless.\n"
+              "Potential warning signs to monitor include:\n"
+              "*   Chest pain\n*   Fever\n")
+    audit = {"verified_claims": [{"claim": "Tension headache is common and usually harmless."}]}
+    text, _ = _keep_verified(answer, audit)
+    # Short bullets survive, so their intro line stays with them, not orphaned.
+    assert "Potential warning signs to monitor include:\n*   Chest pain\n*   Fever" in text
+    answer2 = ("Potential warning signs to monitor include:\n"
+               "*   Sudden severe headache with a stiff neck\n")
+    audit2 = {"verified_claims": [{"claim": "*   Sudden severe headache with a stiff neck"}]}
+    text2, _ = _keep_verified(answer2, audit2)
+    assert text2.startswith("Potential warning signs to monitor include:\n*   Sudden severe headache")

@@ -1,49 +1,24 @@
-export const API_BASE =
-  import.meta.env.VITE_API_BASE ||
-  (typeof window !== "undefined" && window.location.port === "5173"
-    ? "http://127.0.0.1:8600"
-    : "");
+// Same origin by default: the Vite dev server proxies /api to the backend
+// (see vite.config.js), so the HttpOnly session cookie is sent automatically.
+export const API_BASE = import.meta.env.VITE_API_BASE || "";
 
-const TOKEN_KEY = "medintake_token";
-
-export function getToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function setToken(token) {
-  try {
-    localStorage.setItem(TOKEN_KEY, token);
-  } catch {
-    /* ignore storage failures (private browsing, etc.) */
-  }
-}
-
-export function clearToken() {
-  try {
-    localStorage.removeItem(TOKEN_KEY);
-  } catch {
-    /* ignore */
-  }
+// Older builds kept the bearer token in localStorage; remove any leftover copy.
+try {
+  localStorage.removeItem("medintake_token");
+} catch {
+  /* ignore storage failures (private browsing, etc.) */
 }
 
 /**
- * fetch() wrapper that attaches the bearer token when present. On a 401 it
- * clears the stored token and dispatches a window event so AuthContext (which
- * can't be imported here without a cycle) can force a logout/redirect to the
- * login screen — used for both "never logged in" and "token expired mid-session".
+ * fetch() wrapper for signed-in calls. The session is an HttpOnly cookie set by
+ * /api/auth/login, so page scripts never see the token. On a 401 it dispatches
+ * a window event so AuthContext (which can't be imported here without a cycle)
+ * can force a logout/redirect to the login screen — used for both "never
+ * logged in" and "session expired mid-session".
  */
 async function authFetch(path, options = {}) {
-  const token = getToken();
-  const headers = { ...(options.headers || {}) };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
-  const res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+  const res = await fetch(`${API_BASE}${path}`, { credentials: "include", ...options });
   if (res.status === 401) {
-    clearToken();
     window.dispatchEvent(new CustomEvent("auth:unauthorized"));
   }
   return res;
@@ -79,18 +54,23 @@ export async function login(username, password) {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: form,
+    credentials: "include",
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.detail || `login failed: ${res.status}`);
   }
-  const data = await res.json();
-  setToken(data.access_token);
-  return data;
+  // The server set the session cookie; the token in the body is not kept.
+  await res.json().catch(() => ({}));
+  return { ok: true };
 }
 
-export function logout() {
-  clearToken();
+export async function logout() {
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
+  } catch {
+    /* the cookie expires on its own if the server can't be reached */
+  }
 }
 
 export async function getMe() {
@@ -198,23 +178,20 @@ function parseSSEFrame(frame) {
  * `onEvent({event, data})` for every frame as it arrives.
  */
 export async function streamChat(payload, onEvent, { signal } = {}) {
-  const token = getToken();
-  const headers = { "Content-Type": "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
-
   const res = await fetch(`${API_BASE}/api/chat/stream`, {
     method: "POST",
-    headers,
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
     signal,
+    credentials: "include",
   });
   if (res.status === 401) {
-    clearToken();
     window.dispatchEvent(new CustomEvent("auth:unauthorized"));
     throw new Error("Your session has expired. Please log in again.");
   }
   if (!res.ok || !res.body) {
-    throw new Error(`chat stream failed: ${res.status}`);
+    const body = await res.json().catch(() => ({}));
+    throw new Error(typeof body.detail === "string" ? body.detail : `chat stream failed: ${res.status}`);
   }
 
   const reader = res.body.getReader();

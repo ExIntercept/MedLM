@@ -35,18 +35,65 @@ def _token_shape(text: str) -> set[str]:
     return set(words) | bigrams
 
 
-def _has_conflicting_negation(claim: str, evidence: str) -> bool:
-    claim_words = set(re.findall(r"\b[A-Za-z]+\b", claim.lower()))
-    evidence_words = set(re.findall(r"\b[A-Za-z]+\b", evidence.lower()))
-    evidence_text = evidence.lower()
+def _negated(text: str) -> bool:
+    return bool(set(re.findall(r"\b[A-Za-z]+\b", text.lower())) & NEGATION_TERMS)
+
+
+def _evidence_sentences(retrieved_evidence) -> list[str]:
+    out = []
+    for _, text, _ in retrieved_evidence:
+        for line in (text or "").splitlines():
+            out.extend(s.strip() for s in _SENTENCE_SPLIT.split(line.strip()) if s.strip())
+    return out
+
+
+def _has_conflicting_negation(claim: str, evidence_sentences) -> bool:
+    """Does the evidence that supports this claim say the opposite?
+
+    The claim is compared with the evidence sentences that share the most
+    content words with it, not with all evidence pooled together: almost every
+    passage contains a "no" or "not" somewhere, and pooling made every
+    affirmative claim look contradicted (and so withheld).
+    """
+    if isinstance(evidence_sentences, str):
+        evidence_sentences = [s for s in _SENTENCE_SPLIT.split(evidence_sentences) if s.strip()]
+    claim_terms = _salient_terms(claim) - NEGATION_TERMS
+    if not claim_terms:
+        return False
+    scored = [(len(claim_terms & (_salient_terms(s) - NEGATION_TERMS)), s) for s in evidence_sentences]
+    best = max((n for n, _ in scored), default=0)
+    if best < min(2, len(claim_terms)):
+        return False  # nothing in the evidence speaks to this claim; overlap decides
+    support = [s for n, s in scored if n == best]
     claim_text = claim.lower()
-    evidence_no_contraindication = bool(re.search(r"\b(?:no|not|without|never)\s+contraindication", evidence_text))
     claim_contraindicated = bool(re.search(r"\bcontraindicat(?:ed|ion)\b", claim_text))
-    if evidence_no_contraindication and claim_contraindicated:
-        return True
-    claim_neg = bool(claim_words & NEGATION_TERMS)
-    evidence_neg = bool(evidence_words & NEGATION_TERMS)
-    return claim_neg != evidence_neg
+    for sent in support:
+        if claim_contraindicated and re.search(r"\b(?:no|not|without|never)\s+contraindication", sent.lower()):
+            return True
+    claim_neg = _negated(claim)
+    return all(_negated(s) != claim_neg for s in support)
+
+
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+_LABEL = re.compile(r"^\W*\*\*[^*\n]{2,40}:\*\*\s*|^\W*#{1,4}\s+|^\s*(?:[-*\u2022]|\d+[.)])\s+")
+
+
+def split_claims(text: str) -> list[str]:
+    """The sentences of an answer, one line at a time. Bullet points and
+    labelled lines rarely end in a full stop, so splitting the whole answer on
+    punctuation alone glued a list into one long "sentence" whose overlap was
+    diluted, and which never matched a line when kept claims were rebuilt."""
+    out = []
+    for line in text.splitlines():
+        for sent in _SENTENCE_SPLIT.split(line.strip()):
+            if len(sent.strip()) > 15:
+                out.append(sent.strip())
+    return out
+
+
+def _claim_body(sent: str) -> str:
+    """A claim without its markdown label or bullet marker, for scoring."""
+    return _LABEL.sub("", sent, count=1)
 
 
 def verify_evidence(response_text, retrieved_evidence, vignette="", options=None, pass_threshold=None):
@@ -67,22 +114,24 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
         }
 
     evidence_text = " ".join(text for _, text, _ in retrieved_evidence)
+    evidence_sentences = _evidence_sentences(retrieved_evidence)
     reference_text = evidence_text + " " + vignette + " " + " ".join((options or {}).values())
     reference_terms = _salient_terms(reference_text)
     evidence_shape = _token_shape(reference_text)
 
-    sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", response_text) if len(s.strip()) > 15]
+    sentences = split_claims(response_text)
 
     verified_claims, flagged_claims = [], []
     for sent in sentences:
-        words = [w.lower() for w in re.findall(r"\b[A-Za-z]{4,}\b", sent) if w.lower() not in STOPWORDS]
+        body = _claim_body(sent)
+        words = [w.lower() for w in re.findall(r"\b[A-Za-z]{4,}\b", body) if w.lower() not in STOPWORDS]
         if not words:
             continue
         matched = [w for w in words if w in reference_terms]
         overlap = round(len(matched) / len(words), 2)
-        shape = _token_shape(sent)
+        shape = _token_shape(body)
         shape_overlap = len(shape & evidence_shape) / max(1, len(shape))
-        negation_conflict = _has_conflicting_negation(sent, evidence_text)
+        negation_conflict = _has_conflicting_negation(body, evidence_sentences)
         score = min(1.0, overlap * 0.75 + shape_overlap * 0.25)
         if negation_conflict:
             score = 0.0

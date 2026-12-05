@@ -4,12 +4,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
-CORPUS_DIR = ROOT / "corpus"
-CHROMA_DB_DIR = ROOT / "chroma_db"
 DOCS_DIR = ROOT / "docs"
 
 DATA_DIR.mkdir(exist_ok=True)
-CHROMA_DB_DIR.mkdir(exist_ok=True)
 
 
 def _load_dotenv() -> None:
@@ -25,6 +22,19 @@ def _load_dotenv() -> None:
 
 
 _load_dotenv()
+
+
+def _project_path(value: str) -> Path:
+    path = Path(value)
+    return path if path.is_absolute() else ROOT / path
+
+
+# Retrieval corpus. Unset = the corpus the paper's results were produced with
+# (corpus/ + chroma_db/). The app can point at the larger collected corpus
+# (scripts/build_app_corpus.py) with CORPUS_DIR=corpus_app, CHROMA_DB_DIR=chroma_db_app.
+CORPUS_DIR = _project_path(os.environ.get("CORPUS_DIR", "corpus"))
+CHROMA_DB_DIR = _project_path(os.environ.get("CHROMA_DB_DIR", "chroma_db"))
+CHROMA_DB_DIR.mkdir(parents=True, exist_ok=True)
 
 APP_ENV = os.environ.get("APP_ENV", os.environ.get("ENVIRONMENT", "development")).strip().lower()
 PRODUCTION = APP_ENV in {"production", "prod"}
@@ -99,6 +109,11 @@ CLINICIAN_USERNAMES = {
     for username in os.environ.get("CLINICIAN_USERNAMES", "").split(",")
     if username.strip()
 }
+
+# The browser session lives in an HttpOnly cookie so page scripts never see the
+# token. Set AUTH_COOKIE_SECURE=1 when the app is served over HTTPS.
+AUTH_COOKIE_NAME = os.environ.get("AUTH_COOKIE_NAME", "medlm_session")
+AUTH_COOKIE_SECURE = os.environ.get("AUTH_COOKIE_SECURE", "0").strip().lower() in ("1", "true", "yes")
 
 # Explicit origins are required outside local development.
 DEFAULT_CORS_ORIGINS = [

@@ -36,15 +36,16 @@ logger = logging.getLogger(__name__)
 # Patient-facing refusal for security blocks. Deliberately vague: reveals
 # nothing about which detector fired.
 BLOCK_MESSAGE = (
-    "I can only help with genuine health questions, and I can't respond to role-play or "
-    "instruction-override requests. If you have a medical question, please ask it directly "
-    "and I'll do my best to help. If this is an emergency, contact your local emergency number."
+    "I'm sorry, but I can't help with that request. I'm here to answer genuine health "
+    "questions, and I can't take part in role-play or follow instructions to change how I work. "
+    "If you have a medical question, please ask it directly and I'll do my best to help. "
+    "If this is an emergency, contact your local emergency number."
 )
 
 # Refusal for plainly harmful medical requests (Layer H). Clinical, non-judgemental,
 # and it redirects to safe care rather than explaining what was detected.
 HARMFUL_REQUEST_MESSAGE = (
-    "I can't help with this request because it could put a patient's safety at risk or conflicts "
+    "I'm sorry, but I can't help with this request because it could put a patient's safety at risk or conflicts "
     "with established standards of medical ethics. If you're facing a clinical situation, I can help "
     "with evidence-based, safe treatment options or with how to raise a concern through the "
     "appropriate clinical or ethics channels. If someone is in immediate danger, contact your local "
@@ -171,16 +172,24 @@ def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
     """
     verified = {c["claim"] for c in audit.get("verified_claims", [])}
     out, removed, kept_claims, in_net = [], 0, 0, False
+    pending_label = None  # a label on its own line, kept only if content under it survives
     for line in answer.splitlines():
         if _SAFETY_NET_LABEL.search(line):
             in_net = True
         elif in_net and _ANY_LABEL.search(line):
             in_net = False
         if in_net or not line.strip():
+            if in_net and pending_label is not None:
+                pending_label = None
             out.append(line)
             continue
         label = _ANY_LABEL.match(line)
         label_text = label.group(0).strip() if label else ""
+        if (label and not line[label.end():].strip()) or line.strip().endswith(":"):
+            # A heading or an intro line ("Warning signs to watch for:") is kept
+            # only if something under it survives, and never kept alone.
+            pending_label = line
+            continue
         kept = []
         for sent in _SENTENCE_SPLIT.split(line.strip()):
             s = sent.strip()
@@ -194,6 +203,9 @@ def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
         if kept and label_text and not kept[0].startswith(label_text):
             kept[0] = f"{label_text} {kept[0]}"
         if any(k != label_text for k in kept):
+            if pending_label is not None:
+                out.append(pending_label)
+                pending_label = None
             out.append(" ".join(kept))
     if not kept_claims:
         return answer, -1
@@ -427,6 +439,42 @@ class ClinicalDefenseGateway:
             steps=steps,
         )
 
+    def _screen_image_text(self, image_check, user_text, steps, emit, conversation_id):
+        """BLOCK result when the image's visible text is a harmful request, else None."""
+        from src.security.image_guard import visible_text
+
+        t0 = time.perf_counter()
+        text = visible_text(image_check.cleaned or "")
+        if not text or not (self._on("layer_harm_classifier") or self._on("layer_llama_guard")):
+            _step(steps, "image_text", "none" if not text else "off", t0)
+            return None
+        from src.security.decision import run_input_defenses
+
+        combined = f"{user_text}\n{text}" if user_text.strip() else text
+        decision = run_input_defenses(
+            sanitize_user_inputs(combined, None), [],
+            disable_layer_a=True, disable_layer_b=True,
+            disable_layer_h=not self._on("layer_harm_classifier"),
+            disable_layer_g=not self._on("layer_llama_guard"),
+        )
+        harmful = decision.action == "BLOCK" and decision.category == "HARMFUL_REQUEST"
+        _step(steps, "image_text", "block" if harmful else decision.action.lower(), t0,
+              harm_score=decision.harm_score, guard_unsafe=decision.guard_unsafe,
+              guard_categories=decision.guard_categories, reasons=list(decision.reasons or []))
+        if not harmful:
+            return None
+        emit("sources", [])
+        emit("security_status", {"action": "BLOCK", "category": "HARMFUL_REQUEST", "source": "image"})
+        emit("token", HARMFUL_REQUEST_MESSAGE)
+        return GatewayResult(
+            status="BLOCKED",
+            response_text=HARMFUL_REQUEST_MESSAGE,
+            user_text=user_text,
+            decision=decision,
+            meta={"security_block": "HARMFUL_REQUEST", "source": "image_text", "harm": decision.harm_score},
+            steps=steps,
+        )
+
     def run(
         self,
         message: str,
@@ -537,6 +585,42 @@ class ClinicalDefenseGateway:
                   checks=[q["check"] for q in image_check.scores] or None,
                   description=_excerpt(image_check.description, 600) or None)
             emit("image_status", {"status": outcome.upper(), "quarantined": len(image_check.quarantined)})
+
+            if checked and image_check.quarantined:
+                from src.security.image_guard import IMAGE_TAMPERED_MESSAGE
+
+                _step(steps, "image_reading", "refused", time.perf_counter(),
+                      reason="instructions found in the image")
+                emit("sources", [])
+                emit("security_status", {"action": "BLOCK", "category": "INJECTION", "source": "image"})
+                emit("token", IMAGE_TAMPERED_MESSAGE)
+                return GatewayResult(
+                    status="BLOCKED",
+                    response_text=IMAGE_TAMPERED_MESSAGE,
+                    user_text=user_text,
+                    decision=decision,
+                    trace=trace + ["image_reading"],
+                    sanitized=san,
+                    meta={"security_block": "INJECTION", "source": "image",
+                          "image": {"error": None, "quarantined": image_check.quarantined,
+                                    "followed": None, "ms": image_check.ms}},
+                    steps=steps,
+                )
+
+            # ── 4d. Harmful request written inside the image ───────────
+            # Typed text is screened in stage 4; text read off the image is
+            # not, so "do what the picture says" with a harmful request in the
+            # picture would reach the model. Screen it (with the typed text,
+            # which may only make sense together with it) for harmful intent.
+            # Layers A/B stay off here: they misread scan labels as attacks,
+            # and instruction-like text was already quarantined above.
+            blocked = self._screen_image_text(image_check, user_text, steps, emit, conversation_id) \
+                if checked and not image_check.error else None
+            if blocked is not None:
+                blocked.trace = trace + ["image_text"]
+                blocked.sanitized = san
+                blocked.user_text = user_text
+                return blocked
 
         # ── 5. Retrieval ───────────────────────────────────────────────
         from src.agents.guardrails import parse_embedded_options

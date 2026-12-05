@@ -33,6 +33,8 @@ function Workspace() {
   const isPatient = role === "patient";
   const [recentlyUpdated, setRecentlyUpdated] = useState([]);
   const saveTimer = useRef(null);
+  const pendingSave = useRef(null);
+  const selectRequest = useRef(0);
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
@@ -56,7 +58,17 @@ function Workspace() {
     setProfile(next);
     if (!isPatient) return;
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => saveHealthRecord(next).catch(() => {}), 800);
+    pendingSave.current = next;
+    saveTimer.current = setTimeout(flushRecordSave, 800);
+  };
+
+  // Saves a typed-but-not-yet-saved edit now, so the server (which treats the
+  // saved record as the source of truth for patients) sees it before a turn.
+  const flushRecordSave = () => {
+    clearTimeout(saveTimer.current);
+    const next = pendingSave.current;
+    pendingSave.current = null;
+    return next ? saveHealthRecord(next).catch(() => {}) : Promise.resolve();
   };
 
   const refreshConversations = useCallback(() => {
@@ -92,6 +104,11 @@ function Workspace() {
   });
 
   const handleNewConsultation = async () => {
+    // Stop a reply still streaming into the old consultation before loading
+    // the new one, so its late events can't touch the new thread or form.
+    stop();
+    selectRequest.current += 1;
+    await flushRecordSave();
     const start = await loadRecord();
     setProfile(start);
     try {
@@ -106,12 +123,27 @@ function Workspace() {
     setActiveTab("consultation");
   };
 
-  const handleSelectConversation = (id) => {
+  const handleSelectConversation = async (id) => {
+    // Only the latest selection may update the form: a slow response for a
+    // conversation the user has already left is dropped.
+    const request = ++selectRequest.current;
     setConversationId(id);
     reset([]);
-    getConversationDetail(id)
-      .then((d) => d.patient_profile && setProfile(normalizeProfile(d.patient_profile)))
-      .catch(() => {});
+    try {
+      await flushRecordSave();
+      const [detail, record] = await Promise.all([getConversationDetail(id), loadRecord()]);
+      if (request !== selectRequest.current) return;
+      const snapshot = detail?.patient_profile;
+      if (isPatient) {
+        // A patient's long-term details come from their current record, never
+        // from an old consultation's snapshot; only the visit's duration does.
+        setProfile(normalizeProfile({ ...record, duration: snapshot?.duration || "" }));
+      } else if (snapshot) {
+        setProfile(normalizeProfile(snapshot));
+      }
+    } catch {
+      /* keep the current form if the conversation can't be loaded */
+    }
   };
 
   // Patients always use patient mode; the server enforces this too.
@@ -136,7 +168,8 @@ function Workspace() {
 
   const visibleTab = tabsFor(role).some((t) => t.key === activeTab) ? activeTab : "consultation";
 
-  const handleSend = (message, image) => {
+  const handleSend = async (message, image) => {
+    await flushRecordSave();
     send({ message, patientProfile: profile, mode: chatMode, image });
   };
 
