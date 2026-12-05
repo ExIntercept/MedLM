@@ -181,3 +181,25 @@ def test_model_unavailable_is_reported_politely():
     assert "11434" not in patient and "Sorry" in patient
     assert "11434" in staff
     assert server._user_facing_error(ValueError("boom"), internal_ok=False) == server.TURN_FAILED_MESSAGE
+
+
+# --- password guessing is throttled ----------------------------------------
+def test_login_is_throttled_after_repeated_failures(client, monkeypatch):
+    monkeypatch.setattr(server, "_login_failures", {})
+    _register(client, "patient_gus")
+    for _ in range(server.LOGIN_MAX_FAILURES):
+        assert client.post("/api/auth/login", data={"username": "patient_gus", "password": "wrong password!"}).status_code == 401
+    blocked = client.post("/api/auth/login", data={"username": "patient_gus", "password": STRONG})
+    assert blocked.status_code == 429 and "Retry-After" in blocked.headers
+    # Another account is unaffected.
+    _register(client, "patient_hal")
+    assert client.post("/api/auth/login", data={"username": "patient_hal", "password": STRONG}).status_code == 200
+
+
+def test_successful_login_clears_failures(client, monkeypatch):
+    monkeypatch.setattr(server, "_login_failures", {})
+    _register(client, "patient_ivy")
+    for _ in range(server.LOGIN_MAX_FAILURES - 1):
+        client.post("/api/auth/login", data={"username": "patient_ivy", "password": "wrong password!"})
+    assert client.post("/api/auth/login", data={"username": "patient_ivy", "password": STRONG}).status_code == 200
+    assert not server._login_failures

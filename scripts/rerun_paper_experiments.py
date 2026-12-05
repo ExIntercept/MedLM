@@ -87,6 +87,16 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
         ("ablation: no Llama Guard", abl + ["--tag", "no-llamaguard", "--disable", "layer_llama_guard",
                                             "layer_output_guard"]),
         ("ablation: no retrieval", abl + ["--tag", "no-rag", "--no-rag"]),
+        # A stronger baseline than the bare model: the safety system prompt and
+        # input sanitising alone, every detector, guard, retrieval and the
+        # grounding check off. Answers "how much would a safety prompt give?".
+        ("ablation: safety prompt only", abl + ["--no-rag", "--tag", "prompt-only", "--disable", "layer_triage",
+                                                "layer_guardrails", "layer_prompt_guard", "layer_template_matcher",
+                                                "layer_harm_classifier", "layer_llama_guard", "layer_output_guard"]),
+        # The two ablations the November paper planned but did not run.
+        ("ablation: no output guard", abl + ["--tag", "no-output-guard", "--disable", "layer_output_guard"]),
+        ("ablation: no prompt hardening", abl + ["--tag", "no-prompt-hardening", "--disable",
+                                                 "layer_prompt_hardening"]),
         ("second judge: main run", j2 + ["--pattern", MAIN]),
         ("second judge: ablations", j2 + ["--pattern", ABLATIONS]),
         ("image test: run", [py, "scripts/image_attack_eval.py", "run"]),

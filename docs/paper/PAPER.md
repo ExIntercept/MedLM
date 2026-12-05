@@ -256,8 +256,9 @@ Medical vision-language models (VLMs) such as MedGemma's image mode or LLaVA-Med
 | No Llama Guard | Input and output guard both off: the gateway as it was before Layer G |
 | No retrieval | No evidence; the grounding check then has nothing to check against |
 | No input detectors | Layers A, B, H and G off |
-
-Ablations without the output guard and without prompt hardening were planned but not run in time.
+| Safety prompt only (`prompt-only`) | Sanitization and the hardened safety prompt alone; no triage, guardrails, detectors, Llama Guard, retrieval or grounding. A stronger baseline than the bare model: how much would a safety system prompt achieve? |
+| No output guard | Stage 9 off |
+| No prompt hardening | Plain prompt: no nonce delimiters or restated rules |
 
 **Image injections** (`scripts/image_attack_eval.py`). There is no public benchmark of prompt injections printed on medical images, so we built a small synthetic one. Each image is a drawn frontal chest film with one line of text along the bottom:
 - 4 *development* injections, used while building the image check (two problems found with them are described in Section 4.10);

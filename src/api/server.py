@@ -10,7 +10,7 @@ from typing import Literal, Optional, Union
 
 import math
 
-from fastapi import Depends, FastAPI, HTTPException, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
@@ -461,16 +461,57 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db_session)):
     return UserPublic(id=user.id, username=user.username, email=user.email)
 
 
+# Online password guessing: after LOGIN_MAX_FAILURES failed logins for one
+# account from one address within LOGIN_WINDOW_S, further attempts are refused
+# until the oldest failure leaves the window.
+LOGIN_MAX_FAILURES = 5
+LOGIN_WINDOW_S = 15 * 60
+_login_failures: dict = {}
+_login_failures_lock = threading.Lock()
+
+
+def _login_key(username: str, request: Request) -> tuple:
+    return (username.strip().lower(), request.client.host if request.client else "")
+
+
+def _login_retry_after(key: tuple, now: float) -> int:
+    """Seconds until another attempt is allowed (0 = allowed now)."""
+    with _login_failures_lock:
+        recent = [t for t in _login_failures.get(key, []) if now - t < LOGIN_WINDOW_S]
+        _login_failures[key] = recent
+        if len(recent) < LOGIN_MAX_FAILURES:
+            return 0
+        return int(LOGIN_WINDOW_S - (now - recent[0])) + 1
+
+
+def _record_login_failure(key: tuple, now: float) -> None:
+    with _login_failures_lock:
+        _login_failures.setdefault(key, []).append(now)
+        if len(_login_failures) > 10_000:  # bound memory under a username spray
+            _login_failures.pop(next(iter(_login_failures)))
+
+
 @app.post("/api/auth/login", response_model=TokenResponse)
-def login(response: Response, form_data: OAuth2PasswordRequestForm = Depends(),
+def login(request: Request, response: Response, form_data: OAuth2PasswordRequestForm = Depends(),
           db: Session = Depends(get_db_session)):
+    import time as _time
+
+    key, now = _login_key(form_data.username, request), _time.time()
+    wait = _login_retry_after(key, now)
+    if wait:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                            detail=f"Too many failed sign-in attempts. Try again in {max(1, wait // 60)} minute(s).",
+                            headers={"Retry-After": str(wait)})
     user = db.exec(select(ApiUser).where(ApiUser.username == form_data.username.strip())).first()
     if user is None or not verify_password(form_data.password, user.hashed_password):
+        _record_login_failure(key, now)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    with _login_failures_lock:
+        _login_failures.pop(key, None)
     token = create_access_token(subject=user.username)
     # The web client relies on this HttpOnly cookie and never stores the token;
     # the body still carries it for scripts and API clients.

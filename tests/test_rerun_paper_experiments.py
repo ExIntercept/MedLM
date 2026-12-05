@@ -54,7 +54,7 @@ def test_every_step_uses_the_paper_configuration():
     plan = rr.steps("python")
     names = [n for n, _ in plan]
     assert names[0].startswith("main run") and names[-1] == "figures"
-    assert sum(n.startswith("ablation") for n in names) == 4
+    assert sum(n.startswith("ablation") for n in names) == 7
     assert rr.PAPER_ENV["CORPUS_DIR"] == "corpus" and rr.PAPER_ENV["GUARD_MODEL"] == "llama-guard3-agent:8b"
     main_cmd = dict(plan)["main run (defended rows)"]
     assert "--temperature" in main_cmd and main_cmd[main_cmd.index("--limit") + 1] == "30"

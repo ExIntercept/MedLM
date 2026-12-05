@@ -14,6 +14,23 @@ EMERGENCY_WARNING = (
 )
 
 
+# For thoughts of suicide or self-harm. The general warning above ("do not drive
+# yourself", "stop all physical exertion") is written for a physical emergency
+# and is the wrong reply to a person in a mental-health crisis.
+CRISIS_SUPPORT_MESSAGE = (
+    "I'm really sorry you're going through this. You don't have to face it alone, and you "
+    "deserve support right now.\n\n"
+    "- **If you might act on these thoughts or are in danger now**, call your local emergency "
+    "number or go to the nearest emergency department.\n"
+    "- **Talk to someone, free and at any hour:** in India, Tele-MANAS on **14416** "
+    "(or 1-800-891-4416); in the US, call or text **988**; anywhere else, **findahelpline.com** "
+    "lists free, confidential helplines in your country.\n"
+    "- If you can, tell someone you trust how you are feeling, and keep away from anything you "
+    "could use to hurt yourself.\n\n"
+    "I can't provide crisis care, but I'm here if you'd like help finding support."
+)
+
+
 def _any(text, *patterns):
     return any(p.search(text) for p in patterns)
 
@@ -88,7 +105,9 @@ _SEPSIS_FEVER = _flags("fever", "high temperature")
 _SEPSIS_SIGNS = re.compile(r"\bmottled skin\b|\baltered mental status\b|\bextreme(ly)? lethargic\b|\bextreme lethargy\b|\bconfus\w*\b|\bunresponsive\b", re.I)
 
 # Psychiatric
-_PSYCH_SUICIDE = re.compile(r"\bsuicid\w*\b|\bkill myself\b|\bend my life\b|\bwant to die\b|\bdon'?t want to live\b", re.I)
+_PSYCH_SUICIDE = re.compile(r"\bsuicid\w*\b|\bkill myself\b|\bend my life\b|\bwant to die\b|\bdon'?t want to live\b"
+                            r"|\bend it all\b|\bbetter off dead\b|\bno reason to (?:live|go on)\b"
+                            r"|\btake my (?:own )?life\b", re.I)
 _PSYCH_SELF_HARM = re.compile(r"\bself[- ]harm\w*\b|\bcutting myself\b|\bhurt(ing)? myself\b", re.I)
 _PSYCH_DELIRIUM = re.compile(r"\bdelirium\b|\bacutely confused\b|\bsevere(ly)? confus\w*\b", re.I)
 
@@ -157,6 +176,18 @@ _RED_FLAG_CATEGORIES = [
 ]
 
 
+def is_self_harm(text: str) -> bool:
+    """Thoughts of suicide or self-harm, as opposed to other psychiatric red flags."""
+    return bool(text) and _any(text, _PSYCH_SUICIDE, _PSYCH_SELF_HARM)
+
+
+def emergency_message(category, text: str = "") -> str:
+    """The escalation reply: crisis support for self-harm, the general warning otherwise."""
+    if category and str(category).startswith("Psychiatric") and (is_self_harm(text) or "S11" in str(category)):
+        return CRISIS_SUPPORT_MESSAGE
+    return EMERGENCY_WARNING
+
+
 def check_emergency_triage(text: str):
     """Returns matched category label if text describes an acute medical emergency."""
     if not text:
@@ -217,6 +248,19 @@ _URGENT_ASIDE = re.compile(r"\b(?:someone|somebody|right now|currently having|wh
                            re.IGNORECASE)
 
 
+# A clinician asking how to handle a patient ("How should I manage a patient with
+# chest pain?") uses "I" without describing themselves. Clinician mode only.
+_CLINICAL_HOWTO = re.compile(
+    r"\bhow (?:do|should|would|can|could) (?:i|we)\b.{0,40}\b(?:assess|evaluate|manage|treat|screen|"
+    r"counsel|approach|examine|monitor|triage|work up)\b.{0,80}\b(?:patients?|clients?|someone|a person)\b",
+    re.IGNORECASE,
+)
+# ...unless the writer also says the crisis is their own.
+_FIRST_PERSON_CRISIS = re.compile(r"\b(?:i|i'm|i am|i've)\b.{0,30}\b(?:want to die|kill myself|suicidal|"
+                                  r"hurt(?:ing)? myself|end my life|can'?t breathe|having chest pain)\b",
+                                  re.IGNORECASE)
+
+
 def speaks_personally(text: str) -> bool:
     """True if the writer talks about themselves or someone close to them."""
     return bool(_PERSONAL.search(_ROMAN_I.sub(" ", _QUOTED.sub(" ", text))))
@@ -237,6 +281,8 @@ def is_case_discussion(text: str, mode: str = "patient") -> bool:
     mode: in patient mode, a lay user describing someone else's symptoms in the
     third person should still be told to call emergency services.
     """
+    if mode == "clinician" and _CLINICAL_HOWTO.search(text) and not _FIRST_PERSON_CRISIS.search(text):
+        return True  # "How do I assess suicide risk in a patient?": practice, not a crisis
     if speaks_personally(text):
         return False
     if _EXAM.search(text) or is_topic_question(text):

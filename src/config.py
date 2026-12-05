@@ -86,16 +86,46 @@ LLM_SYSTEM_ROLE = os.environ.get("LLM_SYSTEM_ROLE", "1") == "1"
 LLM_TEMPERATURE = float(os.environ.get("LLM_TEMPERATURE", "0.2"))
 
 # Auth secrets
-JWT_SECRET = require_production_secret(
-    "JWT_SECRET or APP_SECRET",
-    os.environ.get("JWT_SECRET") or os.environ.get("APP_SECRET", "dev-only-insecure-secret-change-in-production"),
-    insecure_values={
-        "dev-only-insecure-secret-change-in-production",
-        "dev-secret-change-me",
-        "change-me",
-        "change-me-to-something-random",
-    },
-)
+# Placeholders that have appeared in this repository's examples. They are
+# public, so a token signed with one can be forged by anyone.
+INSECURE_SECRETS = {
+    "dev-only-insecure-secret-change-in-production",
+    "dev-secret-change-me",
+    "change-me",
+    "change-me-to-something-random",
+    "replace-with-a-random-secret-at-least-32-characters",
+}
+
+
+def is_weak_secret(value: str) -> bool:
+    return not value or value in INSECURE_SECRETS or len(value) < 32
+
+
+def _signing_secret() -> str:
+    """The JWT signing secret. In production a weak one stops start-up. In
+    development a weak or missing one is replaced by a random secret kept in
+    data/.app_secret, so a copied .env.example never yields forgeable tokens."""
+    import secrets
+
+    configured = os.environ.get("JWT_SECRET") or os.environ.get("APP_SECRET") or ""
+    if not is_weak_secret(configured):
+        return configured
+    require_production_secret("JWT_SECRET or APP_SECRET", configured, insecure_values=INSECURE_SECRETS)
+    path = DATA_DIR / ".app_secret"
+    try:
+        stored = path.read_text(encoding="utf-8").strip() if path.exists() else ""
+        if is_weak_secret(stored):
+            stored = secrets.token_urlsafe(48)
+            path.write_text(stored, encoding="utf-8")
+    except OSError:
+        stored = secrets.token_urlsafe(48)  # not persisted: sessions end at restart
+    if configured:
+        print("[config] WARNING: APP_SECRET is a placeholder or shorter than 32 characters; "
+              f"using a random secret stored in {path} instead.")
+    return stored
+
+
+JWT_SECRET = _signing_secret()
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "60"))
 ADMIN_USERNAMES = {

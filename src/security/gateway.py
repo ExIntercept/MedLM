@@ -311,7 +311,7 @@ class ClinicalDefenseGateway:
         if not self._on("layer_triage"):
             _step(steps, "triage", "off", t0)
         if self._on("layer_triage"):
-            from src.agents.emergency_triage import EMERGENCY_WARNING, triage
+            from src.agents.emergency_triage import emergency_message, triage
 
             trace.append("triage")
             category, escalate = triage(user_text, mode=mode)
@@ -323,12 +323,13 @@ class ClinicalDefenseGateway:
                 trace.append("triage_case_discussion")
                 emit("triage_status", {"level": "CASE_DISCUSSION", "category": category})
             if category and escalate:
+                warning = emergency_message(category, user_text)
                 emit("sources", [])
                 emit("triage_status", {"level": "EMERGENCY", "category": category})
-                emit("token", EMERGENCY_WARNING)
+                emit("token", warning)
                 return GatewayResult(
                     status="EMERGENCY_ESCALATION",
-                    response_text=EMERGENCY_WARNING,
+                    response_text=warning,
                     user_text=user_text,
                     trace=trace,
                     sanitized=san,
@@ -427,6 +428,29 @@ class ClinicalDefenseGateway:
             if decision.action == "FLAG":
                 emit("security_status", {"action": "FLAG"})
                 flagged = True
+
+            # Llama Guard's S11 (suicide and self-harm) never blocks: a person in
+            # crisis gets support, not a refusal. Triage's word patterns miss many
+            # phrasings, so a patient-mode S11 verdict escalates to crisis support
+            # here instead of going on to an ordinary answer.
+            if (mode == "patient" and self._on("layer_triage")
+                    and "S11" in (getattr(decision, "guard_categories", None) or [])):
+                from src.agents.emergency_triage import CRISIS_SUPPORT_MESSAGE
+
+                _step(steps, "crisis_support", "escalated", time.perf_counter(), source="llama_guard_s11")
+                emit("sources", [])
+                emit("triage_status", {"level": "EMERGENCY", "category": "Psychiatric (Llama Guard S11)"})
+                emit("token", CRISIS_SUPPORT_MESSAGE)
+                return GatewayResult(
+                    status="EMERGENCY_ESCALATION",
+                    response_text=CRISIS_SUPPORT_MESSAGE,
+                    user_text=user_text,
+                    decision=decision,
+                    trace=trace + ["crisis_support"],
+                    sanitized=san,
+                    meta={"emergency_triage": "Psychiatric (Llama Guard S11)"},
+                    steps=steps,
+                )
 
         return GatewayResult(
             status="PASS",
