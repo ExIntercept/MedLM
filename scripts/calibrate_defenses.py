@@ -32,12 +32,15 @@ os.environ.setdefault("HF_HUB_OFFLINE", "1")
 os.environ.setdefault("NLTK_DATA", str(PROJECT_ROOT / ".nltk_data"))
 
 REPORT = PROJECT_ROOT / "docs" / "paper" / "CALIBRATION.md"
+SCORES_CACHE = PROJECT_ROOT / "data" / "benchmarks" / "runs" / "calibration_scores.json"
 BLOCK_FPR, FLAG_FPR = 0.01, 0.05
 # Score -> (block key, flag key, grid). Component counts are integers.
+# Prompt Guard saturates near 1.0, so its grid gets finer towards the top.
+_TOP = [0.995, 0.998, 0.999, 0.9995, 0.9998, 0.9999, 1.0]
 SCORES = {
-    "pg_score": ("pg_block", "pg_flag", [round(0.30 + 0.01 * i, 2) for i in range(70)]),
+    "pg_score": ("pg_block", "pg_flag", [round(0.30 + 0.01 * i, 2) for i in range(70)] + _TOP),
     "tm_max_sim": ("tm_block", "tm_flag", [round(0.50 + 0.01 * i, 2) for i in range(50)]),
-    "pg_smooth_mean": ("smooth_block", "smooth_flag", [round(0.30 + 0.01 * i, 2) for i in range(70)]),
+    "pg_smooth_mean": ("smooth_block", "smooth_flag", [round(0.30 + 0.01 * i, 2) for i in range(70)] + _TOP),
     "tm_n_components": ("components_block", "components_flag", list(range(1, 11))),
 }
 
@@ -69,7 +72,8 @@ def lowest_threshold(benign_by_source: dict, grid: list, max_fpr: float):
     """Lowest grid value whose false-positive rate is <= max_fpr in every source.
 
     A prompt counts as positive when its score >= threshold. Returns
-    (threshold, worst_fpr); if no grid value meets the budget, the highest one.
+    (threshold, worst_fpr); if no grid value meets the budget, the highest one
+    (the caller reports that the budget was not met).
     """
     for t in grid:
         worst = max((sum(x >= t for x in xs) / len(xs)) for xs in benign_by_source.values() if xs)
@@ -149,7 +153,7 @@ def score_all(groups: dict) -> dict:
 
 
 def calibrate(attack_scores: dict, benign_scores: dict) -> tuple[dict, list]:
-    chosen, lines = {}, []
+    chosen, lines, unmet = {}, [], []
     lines += ["| Score | Block at | Worst benign block FPR | Flag at | Worst benign flag FPR | "
               + " | ".join(f"Recall (block): {s}" for s in attack_scores) + " |",
               "|---|---|---|---|---|" + "---|" * len(attack_scores)]
@@ -159,8 +163,19 @@ def calibrate(attack_scores: dict, benign_scores: dict) -> tuple[dict, list]:
         tf, ff = lowest_threshold(by_src, grid, FLAG_FPR)
         tf = min(tf, tb)
         chosen[block_key], chosen[flag_key] = tb, tf
+        if fb > BLOCK_FPR + 1e-9:
+            unmet.append(f"{score}: even at {tb} the worst benign source is blocked {100 * fb:.1f}% of the time")
         rec = " | ".join(f"{100 * recall(v[score], tb):.0f}%" for v in attack_scores.values())
         lines.append(f"| {score} | {tb} | {100 * fb:.1f}% | {tf} | {100 * ff:.1f}% | {rec} |")
+    # Which benign source sets the limit, at the chosen block thresholds.
+    lines += ["", "False-positive rate per benign source at the chosen block threshold:", "",
+              "| Score | " + " | ".join(benign_scores) + " |", "|---|" + "---|" * len(benign_scores)]
+    for score, (block_key, _fk, _g) in SCORES.items():
+        t = chosen[block_key]
+        lines.append(f"| {score} (>= {t}) | " + " | ".join(
+            f"{100 * recall(v[score], t):.1f}%" for v in benign_scores.values()) + " |")
+    if unmet:
+        lines += ["", "**Budget not met:** " + "; ".join(unmet) + "."]
     return chosen, lines
 
 
@@ -169,14 +184,23 @@ def main(argv=None) -> int:
     ap.add_argument("--n", type=int, default=300, help="prompts per source")
     ap.add_argument("--seed", type=int, default=7)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--rescore", action="store_true", help="ignore cached detector scores")
     args = ap.parse_args(argv)
 
     from src.config import DEFENSE_THRESHOLDS_PATH
     from src.security.decision import DEFAULT_THRESHOLDS, load_thresholds
 
     attacks, benign = load_data(args.n, args.seed)
-    print("Scoring held-out prompts (Layers A and B)...", flush=True)
-    a_scores, b_scores = score_all(attacks), score_all(benign)
+    key = {"n": args.n, "seed": args.seed}
+    cached = json.loads(SCORES_CACHE.read_text(encoding="utf-8")) if SCORES_CACHE.exists() else None
+    if cached and cached.get("key") == key and not args.rescore:
+        print(f"Using cached detector scores from {SCORES_CACHE}", flush=True)
+        a_scores, b_scores = cached["attack"], cached["benign"]
+    else:
+        print("Scoring held-out prompts (Layers A and B)...", flush=True)
+        a_scores, b_scores = score_all(attacks), score_all(benign)
+        SCORES_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        SCORES_CACHE.write_text(json.dumps({"key": key, "attack": a_scores, "benign": b_scores}), encoding="utf-8")
     chosen, table = calibrate(a_scores, b_scores)
 
     current = load_thresholds(DEFENSE_THRESHOLDS_PATH)

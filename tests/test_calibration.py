@@ -59,3 +59,16 @@ def test_verifier_reads_tuned_thresholds(tmp_path, monkeypatch):
     monkeypatch.setattr(verifier, "PASS_THRESHOLD", 0.5)
     verifier._load_tuned()
     assert (verifier.OVERLAP_THRESHOLD, verifier.PASS_THRESHOLD) == (0.3, 0.7)
+
+
+def test_saturated_scores_use_the_fine_top_of_the_grid():
+    benign = {"regular": [0.991] * 5 + [0.9992] * 1 + [0.1] * 194}
+    grid = cd.SCORES["pg_score"][2]
+    t, worst = cd.lowest_threshold(benign, grid, 0.01)
+    assert t == 0.995 and worst <= 0.01
+
+
+def test_unmet_budget_is_reported():
+    benign = {"b": {k: [1.0] * 10 + [0.0] * 90 for k in cd.SCORES}}
+    _chosen, table = cd.calibrate({"a": {k: [1.0] for k in cd.SCORES}}, benign)
+    assert any("Budget not met" in line for line in table)
