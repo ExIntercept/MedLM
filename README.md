@@ -483,7 +483,7 @@ Open <http://127.0.0.1:8600>, choose **Create Account**, and sign up as a patien
 ```bash
 python scripts/build_app_corpus.py
 ```
-Then, optionally, build the dense index with `python scripts/index_chroma.py` (minutes on a GPU, hours on a CPU; after a corpus rebuild, delete `chroma_db_app/` first). Add `CORPUS_DIR=corpus_app` and `CHROMA_DB_DIR=chroma_db_app` to `.env` and restart. To reproduce the paper, remove those two lines.
+Then build the dense index with `.\build_dense_index.ps1` (both corpora; a few minutes on the GPU) or `python scripts/index_chroma.py` (minutes on a GPU, hours on a CPU; after a corpus rebuild, delete `chroma_db_app/` first). Add `CORPUS_DIR=corpus_app` and `CHROMA_DB_DIR=chroma_db_app` to `.env` and restart. To reproduce the paper, remove those two lines.
 
 On Windows, start Ollama from its desktop app rather than with `ollama serve`: a server started from a terminal stops when that terminal closes.
 
