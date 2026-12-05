@@ -49,3 +49,14 @@ class HealthRecord(SQLModel, table=True):
     user_id: int = Field(foreign_key="api_users.id", index=True, unique=True, nullable=False)
     profile: str = "{}"  # JSON: age, sex, conditions, medications, past_medications, allergies
     updated_at: datetime = Field(default_factory=_utcnow)
+
+
+class LoginFailure(SQLModel, table=True):
+    """One failed sign-in, kept in the database so throttling survives restarts."""
+
+    __tablename__ = "login_failures"
+
+    id: Optional[int] = Field(default=None, primary_key=True)
+    username: str = Field(index=True, nullable=False)
+    client: str = Field(default="", index=True)
+    at: float = Field(index=True, nullable=False)  # Unix time

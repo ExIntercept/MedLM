@@ -375,56 +375,59 @@ Layer H does not wrongly stop medical questions. It still over-refuses some gene
 
 ---
 
+## 🧪 Tests
+
+- **Unit tests** (no models needed): `pip install -r requirements-ci.txt`, then `python -m pytest -p tests.ci_stubs`. With the full environment installed, plain `python -m pytest` also works.
+- **Web app:** `cd frontend && npm test`.
+- **Live end-to-end checks** against a running app with real models (a medical answer, a jailbreak, a crisis message, an image injection): see the top of `tests/live/test_live_stack.py`. Skipped unless `MEDLM_LIVE=1`.
+- GitHub runs the unit and web-app tests on every push (`.github/workflows/tests.yml`).
+
+---
+
+## 🔒 Privacy and data
+
+MedLM is a research prototype. It has not been assessed for real patient data (no HIPAA, GDPR or DPDP review), so use test accounts and made-up cases.
+
+- **Conversations** are stored in `data/medical_history.db` so users can return to them. A user can delete a consultation, or their whole account with its consultations and health record (`DELETE /api/conversations/{id}`, `DELETE /api/account`).
+- **Operational logs** (`data/pipeline_log.jsonl`, `data/defense_log.jsonl`) keep message text only for turns the defenses acted on, with e-mail addresses and phone numbers masked. Ordinary turns are logged as length plus a short hash. Crisis disclosures are never logged as text. Set `LOG_MESSAGE_TEXT=all` or `none` to change this.
+- **Retention:** log entries older than `LOG_RETENTION_DAYS` (default 30) are deleted at startup and hourly. The admin access audit log keeps `AUDIT_LOG_RETENTION_DAYS` (default 365).
+- **Admins** can read users' consultations for debugging. Every such view is recorded in the access audit log.
+
+---
+
 ## 📁 Repository Structure
 
 ```
-MedGemmaLocal/
-├── app/                        # Minimal standalone FastAPI prototype
-├── corpus/                     # Clinical knowledge base & precomputed indices
-│   ├── bm25_index.pkl          # Serialized BM25 index over clinical corpus
-│   ├── bm25_metadata.json      # Metadata mapping for BM25 chunks
-│   └── *.jsonl                 # StatPearls, OpenFDA, and MedQuAD chunk files
-├── chroma_db/                  # ChromaDB vector store (S-PubMedBERT embeddings)
-├── data/                       # Local SQLite DB & decision logs
-│   ├── medical_history.db      # SQLite database (conversations, messages, users)
-│   └── defense_log.jsonl       # Audit log of all defense decisions
-├── docs/                       # Benchmark reports & evaluation summaries
-├── scripts/                    # Automation & evaluation scripts
-│   ├── build_template_corpus.py  # Assembles jailbreak templates from datasets
-│   ├── calibrate_defenses.py     # Optimizes detector thresholds
-│   ├── index_chroma.py           # Builds local ChromaDB vector store
-│   ├── run_benchmark.py          # Runs clinical QA benchmark suite
-│   ├── run_defense_eval.py       # Evaluates input defense pipeline
-│   └── run_full_pipeline_safety_eval.py  # End-to-end multi-layer evaluation
-├── src/                        # Core application source code
-│   ├── agents/                 # Clinical agents & prompt generators
-│   │   ├── emergency_triage.py # Layer 0: Emergency triage classifier
-│   │   ├── guardrails.py       # Layer 1: Deterministic contraindication intercept
-│   │   ├── intake_extraction.py# Real-time NER intake extractor
-│   │   ├── prompting.py        # Layer C: Hardened prompt builder
-│   │   └── verifier.py         # Post-generation faithfulness auditor
-│   ├── api/                    # Web API & routing
-│   │   └── server.py           # FastAPI application & SSE streaming endpoints
-│   ├── auth/                   # Security & JWT user authentication
-│   ├── db/                     # SQLModel ORM models and database engine
-│   ├── llm/                    # Remote MedGemma streaming client
-│   ├── retrieval/              # Hybrid RAG retriever & MedCPT reranker
-│   └── security/               # 3-Layer Input Defense Pipeline
-│       ├── decision.py         # Decision logic (BLOCK / FLAG / ALLOW)
-│       ├── device.py           # Hardware accelerator selector (CUDA/MPS/CPU)
-│       ├── logging.py          # Thread-safe defense logger
-│       ├── prompt_guard.py     # Layer A: DeBERTa / Prompt Guard classifier
-│       ├── sanitize.py         # Layer S: Text sanitizer & control token defanger
-│       ├── template_matcher.py # Layer B: Semantic template matcher
-│       └── thresholds.json     # Calibrated detection thresholds
-├── static/                     # Frontend UI assets
-│   ├── index.html              # Main single-page clinical console
-│   ├── app.js                  # Frontend state, SSE handling, & security console
-│   └── styles.css              # Dark-mode medical UI styles
-├── run.sh                      # One-click startup script (macOS/Linux)
-├── run.ps1                     # One-click startup script (Windows PowerShell)
-├── requirements.txt            # Python dependencies
-└── .env.example                # Example environment configuration
+MedLM/
+├── corpus/                 # Paper corpus: StatPearls + openFDA chunks, BM25 index
+├── corpus_app/             # Optional larger app corpus (scripts/build_app_corpus.py)
+├── chroma_db/              # Dense index (optional; empty unless index_chroma.py was run)
+├── data/                   # Not in git: SQLite DB, logs, benchmark checkpoints, .app_secret
+├── docs/paper/             # PAPER.md, RESULTS.md, FAILURES.md, IMAGE_RESULTS.md, human_eval/
+├── frontend/               # React + Vite web app (npm run build -> frontend/dist)
+├── scripts/                # Corpus builders, benchmarks, judges, paper tables and figures
+│   └── rerun_paper_experiments.py   # Every paper experiment in order, resumable
+├── src/
+│   ├── agents/             # Triage, guardrails, intake extraction, prompt hardening, grounding verifier
+│   ├── api/
+│   │   ├── server.py       # Sign-in, consultations, streamed chat turn, health record
+│   │   ├── routes/         # admin.py (settings, models, users, logs), evaluation.py
+│   │   ├── schemas.py      # Request bodies and size limits
+│   │   ├── roles.py        # admin / clinician / patient
+│   │   └── state.py        # The shared defense gateway and live toggles
+│   ├── auth/               # Password hashing, JWT cookie, sign-in throttling
+│   ├── db/                 # SQLModel tables and engine
+│   ├── eval/               # Benchmark loaders and judges
+│   ├── llm/                # Model adapters (Ollama / OpenAI-compatible), catalogue, profiles
+│   ├── records/            # Running patient health record
+│   ├── retrieval/          # BM25 + MedCPT retrieval, passage selection
+│   └── security/           # Gateway, detectors (Prompt Guard, templates, harm, Llama Guard),
+│                           # image guard, session risk, log privacy and retention
+├── tests/                  # pytest suite (models stubbed); tests/live/ needs a running stack
+├── requirements.txt        # Direct dependencies
+├── requirements-lock.txt   # Exact versions the paper was run with
+├── run.ps1 / run.sh        # Start everything
+└── .env.example            # Configuration with comments
 ```
 
 ---

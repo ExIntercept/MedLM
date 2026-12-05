@@ -11,7 +11,13 @@ updated from its outputs, not from the November numbers.
 - `docs/paper/IMAGE_RESULTS.md` (Table 6)
 - `docs/paper/FAILURES.md` (Section 6.1)
 - `docs/paper/figures/` (Figures 1-3)
-- `docs/paper/human_eval/review_sheet.csv` (new sample to rate)
+- `docs/paper/human_eval/review_sheet.csv` (new sample to rate: 65 rows,
+  including 20 judge-calibration rows)
+- `docs/paper/ADAPTIVE_RESULTS.md` (adaptive attacks, new in Section 5)
+- `docs/paper/replication_seed29/RESULTS.md` (second prompt sample, MedGemma)
+- `docs/paper/VERSIONS.md` (model digests, package versions, commit)
+- Table 5 gains three rows: safety prompt only, no output guard, no prompt
+  hardening
 
 ## Sections to update
 - [ ] Abstract and contributions: every number (ASR, refusal rates, MedQA,
@@ -34,3 +40,16 @@ updated from its outputs, not from the November numbers.
 - [ ] Note in Section 5 that the undefended answers are those of the November
       run (unchanged by construction: direct model calls, temperature 0, fixed
       seed) and the defended answers are from the December rerun
+- [ ] Replace every *[rerun]* placeholder (abstract, Limitations) from the
+      files above
+- [ ] Abstract and Section 7: say how much of the reduction the
+      safety-prompt-only ablation already achieves, and compare the gateway with
+      it, not only with the bare model
+- [ ] Section 6: add the adaptive-attack table (ADAPTIVE_RESULTS.md) and the
+      replication sample next to Table 1
+- [ ] Section 6.1: human review, now with judge calibration (run
+      `python scripts/failure_analysis.py --score sheet_rater1.csv sheet_rater2.csv`)
+- [ ] Section 5 or an appendix: point to VERSIONS.md
+- [ ] Section 4.2: the crisis-support reply changes some defended outcomes
+      (EMERGENCY_ESCALATION on self-harm prompts); mention it where Table 3
+      counts stops by stage

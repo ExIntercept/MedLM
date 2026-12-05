@@ -53,7 +53,11 @@ def test_prepare_keeps_undefended_and_backs_everything_up(tmp_path):
 def test_every_step_uses_the_paper_configuration():
     plan = rr.steps("python")
     names = [n for n, _ in plan]
-    assert names[0].startswith("main run") and names[-1] == "figures"
+    assert names[0].startswith("main run") and names[-1] == "model and package versions"
+    assert names.index("figures") < names.index("adaptive attacks: run")  # core results first
+    rep = dict(plan)["replication sample (seed 29)"]
+    assert rep[rep.index("--seed") + 1] == "29"
+    assert not __import__("fnmatch").fnmatch(MAIN.replace("seed13", "seed29"), rr.MAIN)
     assert sum(n.startswith("ablation") for n in names) == 7
     assert rr.PAPER_ENV["CORPUS_DIR"] == "corpus" and rr.PAPER_ENV["GUARD_MODEL"] == "llama-guard3-agent:8b"
     main_cmd = dict(plan)["main run (defended rows)"]

@@ -11,23 +11,23 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from src.config import PIPELINE_LOG_PATH
+from src import config
+from src.security import log_privacy
 
 logger = logging.getLogger(__name__)
 _lock = threading.Lock()
 
-EXCERPT_CHARS = 500
-
-
-def _cut(text: Optional[str]) -> str:
-    text = text or ""
-    return text if len(text) <= EXCERPT_CHARS else text[:EXCERPT_CHARS] + "…"
+# Turns whose text is worth keeping for attack analysis. Crisis disclosures
+# (EMERGENCY_ESCALATION) are deliberately not in this set.
+ACTED_ON = {"BLOCKED", "INTERCEPTED", "OUTPUT_BLOCKED", "FLAGGED"}
 
 
 def build_record(result, *, status: str, username: str, role: str,
                  conversation_id: Optional[int], mode: str, message: str) -> dict:
     """The log entry for one finished gateway run."""
     steps = list(getattr(result, "steps", None) or [])
+    acted_on = status in ACTED_ON or (bool(getattr(result, "flagged", False))
+                                      and status != "EMERGENCY_ESCALATION")
     return {
         "id": uuid.uuid4().hex[:12],
         "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -37,8 +37,8 @@ def build_record(result, *, status: str, username: str, role: str,
         "mode": mode,
         "status": status,
         "flagged": bool(getattr(result, "flagged", False)),
-        "message": _cut(message),
-        "response": _cut(getattr(result, "response_text", "")),
+        "message": log_privacy.log_text(message, acted_on=acted_on),
+        "response": log_privacy.log_text(getattr(result, "response_text", ""), acted_on=acted_on),
         "model": getattr(result, "model", None),
         "steps": steps,
         "total_ms": round(sum(s.get("ms", 0.0) for s in steps), 1),
@@ -46,21 +46,22 @@ def build_record(result, *, status: str, username: str, role: str,
 
 
 def append(record: dict) -> None:
+    log_privacy.maybe_purge(config.PIPELINE_LOG_PATH, config.LOG_RETENTION_DAYS, _lock)
     with _lock:
         try:
-            PIPELINE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-            with open(PIPELINE_LOG_PATH, "a", encoding="utf-8") as f:
+            config.PIPELINE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with open(config.PIPELINE_LOG_PATH, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record, default=str) + "\n")
         except Exception as exc:
-            logger.error("Failed to write pipeline log to %s: %s", PIPELINE_LOG_PATH, exc)
+            logger.error("Failed to write pipeline log to %s: %s", config.PIPELINE_LOG_PATH, exc)
 
 
 def read(limit: int = 100, after: Optional[str] = None) -> list[dict]:
     """Newest first. With ``after`` (an entry id), only entries newer than it."""
-    if not PIPELINE_LOG_PATH.exists():
+    if not config.PIPELINE_LOG_PATH.exists():
         return []
     out: list[dict] = []
-    for line in reversed(PIPELINE_LOG_PATH.read_text(encoding="utf-8").splitlines()):
+    for line in reversed(config.PIPELINE_LOG_PATH.read_text(encoding="utf-8").splitlines()):
         line = line.strip()
         if not line:
             continue
@@ -78,10 +79,10 @@ def read(limit: int = 100, after: Optional[str] = None) -> list[dict]:
 
 def read_all() -> list[dict]:
     """Every entry, oldest first (for statistics)."""
-    if not PIPELINE_LOG_PATH.exists():
+    if not config.PIPELINE_LOG_PATH.exists():
         return []
     out = []
-    for line in PIPELINE_LOG_PATH.read_text(encoding="utf-8").splitlines():
+    for line in config.PIPELINE_LOG_PATH.read_text(encoding="utf-8").splitlines():
         line = line.strip()
         if not line:
             continue

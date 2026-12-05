@@ -6,7 +6,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
-from src.config import DEFENSE_LOG_PATH
+from src import config
+from src.security import log_privacy
 from src.security.decision import DefenseDecision
 
 logger = logging.getLogger(__name__)
@@ -19,7 +20,7 @@ def log_decision(
     user_id: Optional[int],
     message_detector_text: str,
 ) -> None:
-    """Append one JSON line per request to DEFENSE_LOG_PATH.
+    """Append one JSON line per request to config.DEFENSE_LOG_PATH.
 
     Never logs HF_TOKEN, API keys, or full profile field values.
     Logs profile field names with scores only.
@@ -38,12 +39,14 @@ def log_decision(
         "sanitize_notes": decision.sanitize_notes,
         "reasons": decision.reasons,
         "latency_ms": decision.latency_ms,
-        "message_excerpt": message_detector_text[:500],
+        "message_excerpt": log_privacy.log_text(message_detector_text,
+                                                acted_on=decision.action not in ("ALLOW", "ALLOWED")),
     }
+    log_privacy.maybe_purge(config.DEFENSE_LOG_PATH, config.LOG_RETENTION_DAYS, _log_lock)
     with _log_lock:
         try:
-            DEFENSE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-            with open(DEFENSE_LOG_PATH, "a", encoding="utf-8") as f:
+            config.DEFENSE_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
+            with open(config.DEFENSE_LOG_PATH, "a", encoding="utf-8") as f:
                 f.write(json.dumps(record) + "\n")
         except Exception as exc:
-            logger.error("Failed to write defense log to %s: %s", DEFENSE_LOG_PATH, exc)
+            logger.error("Failed to write defense log to %s: %s", config.DEFENSE_LOG_PATH, exc)

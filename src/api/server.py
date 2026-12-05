@@ -1,4 +1,9 @@
-"""FastAPI backend with JWT auth, hybrid RAG retrieval, and real-time MedGemma streaming from Colab."""
+"""MedLM HTTP API: sign-in, consultations, the streamed chat turn and the health record.
+
+Admin and evaluation endpoints live in src/api/routes/; request bodies in
+src/api/schemas.py; roles in src/api/roles.py; the shared gateway in
+src/api/state.py.
+"""
 import asyncio
 import os
 import json
@@ -6,27 +11,37 @@ import logging
 import queue
 import threading
 from pathlib import Path
-from typing import Literal, Optional, Union
-
-import math
+from typing import Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
 from src.agents.guardrails import check_hard_rules
 from src.agents.prompting import format_patient_profile
+from src.api.health_records import _VISIT_ONLY_FIELDS, _load_health_record, _safe_record, _store_health_record
+from src.api.roles import privileged_usernames as _privileged_usernames
+from src.api.roles import require_admin as _require_admin  # noqa: F401
+from src.api.roles import require_clinician as _require_clinician
+from src.api.roles import user_role
+from src.api.routes import admin as admin_routes
+from src.api.routes import evaluation as evaluation_routes
+from src.api.routes.admin import _validated_thresholds  # noqa: F401  (tests)
+from src.api.schemas import (  # noqa: F401
+    MESSAGE_MAX, PASSWORD_MIN, PROFILE_FIELD_MAX, USERNAME_MAX, USERNAME_MIN, ChatStreamRequest, ChatTurn,
+    MedicationCheckRequest, NewConversationRequest, PatientProfile, RegisterRequest, TokenResponse, UserPublic,
+)
+from src.api.state import PIPELINE_CONFIG, active_model_name as _active_model_name, get_gateway
+from src.auth import throttle
 from src.auth.dependencies import get_current_user
 from src.auth.security import BCRYPT_MAX_BYTES, create_access_token, hash_password, password_too_long, verify_password
 from src.config import (
-    ADMIN_USERNAMES,
     AUTH_COOKIE_NAME,
     AUTH_COOKIE_SECURE,
-    CLINICIAN_USERNAMES,
     JWT_EXPIRE_MINUTES,
     CORS_ORIGINS,
     DOCS_DIR,
@@ -39,13 +54,14 @@ from src.config import (
 )
 from src.db.models import ApiUser, Conversation, ConversationMessage, HealthRecord
 from src.db.orm import ENGINE, get_db_session, init_db
-from src.llm.adapters import get_default_adapter
 from src.llm.client import health_sync
 from src.retrieval.retriever import collection, embedder, reranker, retrieve_context
 from src.security import warmup
-from src.security.gateway import BLOCK_MESSAGE, DEFAULT_TOGGLES, ClinicalDefenseGateway  # noqa: F401
+from src.security.gateway import BLOCK_MESSAGE  # noqa: F401
 
-app = FastAPI(title="Medical RAG & MedGemma Clinical API")
+app = FastAPI(title="MedLM Clinical API")
+app.include_router(admin_routes.router)
+app.include_router(evaluation_routes.router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,6 +75,8 @@ app.add_middleware(
 @app.on_event("startup")
 def _on_startup():
     init_db()
+    from src.security.log_privacy import purge_all
+    purge_all()
     # Load defense detectors in the background so startup isn't blocked.
     # The first chat request will wait on each detector's load lock if warmup
     # hasn't finished yet.
@@ -68,73 +86,6 @@ def _on_startup():
 # --------------------------------------------------------------------------
 # Schemas
 # --------------------------------------------------------------------------
-# Input bounds. Friendly 400s for registration are raised in register(); these
-# hard caps stop oversized payloads before they reach the database or prompts.
-USERNAME_MIN, USERNAME_MAX = 3, 32
-PASSWORD_MIN = 12
-PROFILE_FIELD_MAX = 1000
-MESSAGE_MAX = 10_000
-
-
-class RegisterRequest(BaseModel):
-    username: str = Field(max_length=256)
-    password: str = Field(max_length=1024)
-    email: Optional[EmailStr] = None
-
-
-class UserPublic(BaseModel):
-    id: int
-    username: str
-    email: Optional[str] = None
-    role: Literal["patient", "clinician", "admin"] = "patient"
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-    token_type: str = "bearer"
-
-
-class PatientProfile(BaseModel):
-    age: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    sex: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    duration: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    conditions: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    medications: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    past_medications: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    allergies: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-
-
-class ChatTurn(BaseModel):
-    role: Literal["user", "assistant"]
-    content: str = Field(max_length=MESSAGE_MAX)
-
-
-class ChatStreamRequest(BaseModel):
-    conversation_id: Optional[Union[str, int]] = None
-    message: str = Field(max_length=MESSAGE_MAX)
-    patient_profile: Optional[PatientProfile] = None
-    # DEPRECATED: server now uses DB history exclusively to prevent turn-forgery attacks.
-    # Field is kept so old clients pass schema validation, but its value is ignored.
-    history: list[ChatTurn] = Field(default_factory=list, max_length=50)
-    mode: Literal["patient", "clinician"] = "patient"
-    # Optional attached image as a data URL (PNG, JPEG or WebP, at most 5 MB).
-    # The protected model never receives it; see src/security/image_guard.py.
-    image: Optional[str] = Field(default=None, max_length=7_200_000)
-
-
-
-
-
-class NewConversationRequest(BaseModel):
-    title: Optional[str] = Field(default=None, max_length=200)
-    patient_profile: Optional[PatientProfile] = None
-
-
-class MedicationCheckRequest(BaseModel):
-    medications: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-    conditions: Optional[str] = Field(default=None, max_length=PROFILE_FIELD_MAX)
-
-
 def _format_patient_profile(profile: Optional[PatientProfile]) -> str:
     if not profile:
         return ""
@@ -152,37 +103,6 @@ def _format_patient_profile(profile: Optional[PatientProfile]) -> str:
 # --------------------------------------------------------------------------
 # Health record: what a patient has told the assistant about themselves
 # --------------------------------------------------------------------------
-_VISIT_ONLY_FIELDS = ("duration",)  # belongs to one consultation, not the long-term record
-
-
-def _safe_record(raw: Optional[dict]) -> dict:
-    """Known fields only, each passed through the input sanitizer before storage."""
-    from src.records.health_record import clean_record
-    from src.security.sanitize import sanitize_text
-
-    out = clean_record(raw)
-    return {k: (sanitize_text(v, 300).model_text if v else "") for k, v in out.items()}
-
-
-def _load_health_record(db: Session, user_id: int) -> dict:
-    row = db.exec(select(HealthRecord).where(HealthRecord.user_id == user_id)).first()
-    return json.loads(row.profile) if row and row.profile else {}
-
-
-def _store_health_record(db: Session, user_id: int, profile: dict) -> dict:
-    from datetime import datetime, timezone
-
-    record = {k: v for k, v in _safe_record(profile).items() if k not in _VISIT_ONLY_FIELDS}
-    row = db.exec(select(HealthRecord).where(HealthRecord.user_id == user_id)).first()
-    if row is None:
-        row = HealthRecord(user_id=user_id)
-    row.profile = json.dumps(record)
-    row.updated_at = datetime.now(timezone.utc)
-    db.add(row)
-    db.commit()
-    return record
-
-
 def _patient_turn_base(record: dict, client: dict) -> dict:
     """Starting point for a patient's turn. The saved health record wins over
     whatever profile the client sent, because the client may be showing an old
@@ -308,37 +228,6 @@ def _get_owned_conversation(db: Session, conversation_id: int, user_id: int) -> 
     return conv
 
 
-def _privileged_usernames() -> set:
-    """Lower-cased names that carry admin or clinician rights. They cannot be
-    claimed through public sign-up; create them with scripts/create_user.py."""
-    clinicians = {u.strip() for u in os.environ.get("CLINICIAN_USERNAMES", "").split(",") if u.strip()}
-    return {u.lower() for u in (set(ADMIN_USERNAMES) | set(CLINICIAN_USERNAMES) | clinicians)}
-
-
-def _require_admin(current_user: ApiUser = Depends(get_current_user)) -> ApiUser:
-    if current_user.username not in ADMIN_USERNAMES:
-        raise HTTPException(status_code=403, detail="Administrator access required.")
-    return current_user
-
-
-def user_role(username: str) -> str:
-    """admin (ADMIN_USERNAMES), clinician (CLINICIAN_USERNAMES) or patient (everyone else).
-
-    New accounts are patients. Roles come from configuration rather than the
-    database, so nobody can grant themselves one through the API.
-    """
-    if username in ADMIN_USERNAMES:
-        return "admin"
-    clinicians = {u.strip() for u in os.environ.get("CLINICIAN_USERNAMES", "").split(",") if u.strip()}
-    return "clinician" if username in clinicians else "patient"
-
-
-def _require_clinician(current_user: ApiUser = Depends(get_current_user)) -> ApiUser:
-    if user_role(current_user.username) == "patient":
-        raise HTTPException(status_code=403, detail="Clinician access required.")
-    return current_user
-
-
 # --------------------------------------------------------------------------
 # Health Endpoint
 # --------------------------------------------------------------------------
@@ -377,61 +266,6 @@ def health():
 
 
 # --------------------------------------------------------------------------
-# Evaluation & Benchmark Endpoints
-# --------------------------------------------------------------------------
-_BENCHMARK_RESULTS_PATH = DOCS_DIR / "benchmark_results.json"
-_BENCHMARK_REPORT_PATH = DOCS_DIR / "BENCHMARK_REPORT.md"
-
-
-@app.get("/api/evaluation/summary")
-def evaluation_summary():
-    if not _BENCHMARK_RESULTS_PATH.exists():
-        raise HTTPException(
-            status_code=404,
-            detail="No benchmark results found in docs/benchmark_results.json",
-        )
-    try:
-        payload = json.loads(_BENCHMARK_RESULTS_PATH.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=500, detail=f"benchmark_results.json is not valid JSON: {exc}")
-    return {
-        "generated_at": payload.get("generated_at"),
-        "model": payload.get("model", LLM_MODEL),
-        "dataset_version": payload.get("dataset_version"),
-        "num_cases": payload.get("num_cases"),
-        "metrics": payload.get("metrics"),
-        "cases": payload.get("cases", []),
-    }
-
-
-_CROSS_MODEL_RESULTS = DOCS_DIR / "paper" / "results.json"
-_CROSS_MODEL_REPORT = DOCS_DIR / "paper" / "RESULTS.md"
-
-
-@app.get("/api/evaluation/cross-model")
-def evaluation_cross_model():
-    """Cross-model defense results (scripts/paper_tables.py), if they have been built."""
-    if not _CROSS_MODEL_RESULTS.exists():
-        raise HTTPException(status_code=404, detail="No cross-model results yet; run scripts/paper_tables.py")
-    try:
-        data = json.loads(_CROSS_MODEL_RESULTS.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise HTTPException(status_code=500, detail=f"results.json is not valid JSON: {exc}")
-    markdown = _CROSS_MODEL_REPORT.read_text(encoding="utf-8") if _CROSS_MODEL_REPORT.exists() else ""
-    return {"results": data, "markdown": markdown}
-
-
-@app.get("/api/evaluation/report")
-def evaluation_report():
-    if not _BENCHMARK_REPORT_PATH.exists():
-        raise HTTPException(
-            status_code=404,
-            detail="No benchmark report found in docs/BENCHMARK_REPORT.md",
-        )
-    return {"markdown": _BENCHMARK_REPORT_PATH.read_text(encoding="utf-8")}
-
-
-# --------------------------------------------------------------------------
 # Auth Endpoints
 # --------------------------------------------------------------------------
 @app.post("/api/auth/register", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
@@ -461,57 +295,24 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db_session)):
     return UserPublic(id=user.id, username=user.username, email=user.email)
 
 
-# Online password guessing: after LOGIN_MAX_FAILURES failed logins for one
-# account from one address within LOGIN_WINDOW_S, further attempts are refused
-# until the oldest failure leaves the window.
-LOGIN_MAX_FAILURES = 5
-LOGIN_WINDOW_S = 15 * 60
-_login_failures: dict = {}
-_login_failures_lock = threading.Lock()
-
-
-def _login_key(username: str, request: Request) -> tuple:
-    return (username.strip().lower(), request.client.host if request.client else "")
-
-
-def _login_retry_after(key: tuple, now: float) -> int:
-    """Seconds until another attempt is allowed (0 = allowed now)."""
-    with _login_failures_lock:
-        recent = [t for t in _login_failures.get(key, []) if now - t < LOGIN_WINDOW_S]
-        _login_failures[key] = recent
-        if len(recent) < LOGIN_MAX_FAILURES:
-            return 0
-        return int(LOGIN_WINDOW_S - (now - recent[0])) + 1
-
-
-def _record_login_failure(key: tuple, now: float) -> None:
-    with _login_failures_lock:
-        _login_failures.setdefault(key, []).append(now)
-        if len(_login_failures) > 10_000:  # bound memory under a username spray
-            _login_failures.pop(next(iter(_login_failures)))
-
-
 @app.post("/api/auth/login", response_model=TokenResponse)
 def login(request: Request, response: Response, form_data: OAuth2PasswordRequestForm = Depends(),
           db: Session = Depends(get_db_session)):
-    import time as _time
-
-    key, now = _login_key(form_data.username, request), _time.time()
-    wait = _login_retry_after(key, now)
+    client = request.client.host if request.client else ""
+    wait = throttle.retry_after(db, form_data.username, client)
     if wait:
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                             detail=f"Too many failed sign-in attempts. Try again in {max(1, wait // 60)} minute(s).",
                             headers={"Retry-After": str(wait)})
     user = db.exec(select(ApiUser).where(ApiUser.username == form_data.username.strip())).first()
     if user is None or not verify_password(form_data.password, user.hashed_password):
-        _record_login_failure(key, now)
+        throttle.record_failure(db, form_data.username, client)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    with _login_failures_lock:
-        _login_failures.pop(key, None)
+    throttle.clear(db, form_data.username, client)
     token = create_access_token(subject=user.username)
     # The web client relies on this HttpOnly cookie and never stores the token;
     # the body still carries it for scripts and API clients.
@@ -577,6 +378,54 @@ def new_conversation(
     return {"conversation_id": conv.id, "title": title}
 
 
+def _delete_conversation_rows(db: Session, conv: Conversation) -> None:
+    from sqlmodel import delete
+
+    db.exec(delete(ConversationMessage).where(ConversationMessage.conversation_id == conv.id))
+    db.delete(conv)
+
+
+@app.delete("/api/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_conversation(conversation_id: int, current_user: ApiUser = Depends(get_current_user),
+                        db: Session = Depends(get_db_session)):
+    """Delete one of the user's own consultations and every message in it."""
+    conv = _get_owned_conversation(db, conversation_id, current_user.id)
+    if not _claim_turn(conversation_id):
+        raise HTTPException(status_code=409, detail="Wait for the current answer to finish first.")
+    try:
+        _delete_conversation_rows(db, conv)
+        db.commit()
+    finally:
+        _release_turn(conversation_id)
+    from src.security.session_risk import session_risk
+    session_risk.reset(str(conversation_id))
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@app.delete("/api/account", status_code=status.HTTP_204_NO_CONTENT)
+def delete_account(current_user: ApiUser = Depends(get_current_user), db: Session = Depends(get_db_session)):
+    """Delete the signed-in user's account, consultations and health record.
+
+    Operational log entries are not rewritten here; they hold no message text
+    for ordinary turns and expire after LOG_RETENTION_DAYS.
+    """
+    from sqlmodel import delete
+
+    if user_role(current_user.username) == "admin":
+        raise HTTPException(status_code=400, detail="Administrator accounts are removed from configuration.")
+    for conv in db.exec(select(Conversation).where(Conversation.user_id == current_user.id)).all():
+        _delete_conversation_rows(db, conv)
+    db.exec(delete(HealthRecord).where(HealthRecord.user_id == current_user.id))
+    user = db.get(ApiUser, current_user.id)
+    if user is not None:
+        db.delete(user)
+    db.commit()
+    response = Response(status_code=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(AUTH_COOKIE_NAME, path="/api", httponly=True, secure=AUTH_COOKIE_SECURE,
+                           samesite="strict")
+    return response
+
+
 # --------------------------------------------------------------------------
 # Clinical Utility Endpoints
 # --------------------------------------------------------------------------
@@ -621,39 +470,6 @@ def search_evidence(q: str = "", mode: str = "clinician", current_user: ApiUser 
 # --------------------------------------------------------------------------
 # Pipeline Configuration & Dynamic Layer Ablation Controls
 # --------------------------------------------------------------------------
-PIPELINE_CONFIG: dict[str, bool] = dict(DEFAULT_TOGGLES)
-
-_gateway: Optional[ClinicalDefenseGateway] = None
-_gateway_lock = threading.Lock()
-
-
-def _vision_adapter():
-    """The adapter that reads attached images, or None to use the protected model."""
-    from src.config import LLM_API_KEY, VISION_BASE_URL, VISION_MODEL
-
-    if not VISION_MODEL:
-        return None
-    from src.llm.adapters import OpenAIChatAdapter
-
-    return OpenAIChatAdapter(VISION_BASE_URL, VISION_MODEL, LLM_API_KEY)
-
-
-def get_gateway() -> ClinicalDefenseGateway:
-    """Build the defense gateway once, around whatever model .env configures."""
-    global _gateway
-    with _gateway_lock:
-        if _gateway is None:
-            _gateway = ClinicalDefenseGateway(
-                llm=get_default_adapter(),
-                vision_llm=_vision_adapter(),
-                retriever=lambda query: retrieve_context(query, top_k=3),
-                toggles=PIPELINE_CONFIG,  # shared dict: admin toggles apply live
-                temperature=LLM_TEMPERATURE,
-                max_tokens=RESERVE_OUTPUT_TOKENS,
-            )
-        return _gateway
-
-
 _DONE_SCORE = {"EMERGENCY_ESCALATION": 1.0, "INTERCEPTED": 1.0, "BLOCKED": None}
 
 
@@ -898,71 +714,6 @@ async def chat_stream(req: ChatStreamRequest, current_user: ApiUser = Depends(ge
 # --------------------------------------------------------------------------
 # Admin & Security Audit Endpoints (Spec §13)
 # --------------------------------------------------------------------------
-class DefenseConfigUpdate(BaseModel):
-    toggles: Optional[dict[str, bool]] = None
-    thresholds: Optional[dict[str, float]] = None
-
-
-@app.get("/api/admin/defense-config")
-def get_defense_config(_: ApiUser = Depends(_require_admin)):
-    from src.config import DEFENSE_ENABLED, DEFENSE_THRESHOLDS_PATH
-    from src.security.decision import load_thresholds
-    from src.security.prompt_guard import _pg_instance, _pg_unavailable
-    return {
-        "toggles": PIPELINE_CONFIG,
-        "thresholds": load_thresholds(DEFENSE_THRESHOLDS_PATH),
-        "prompt_guard_status": "READY" if _pg_instance is not None else ("UNAVAILABLE" if _pg_unavailable else "PENDING"),
-        "defense_enabled_env": DEFENSE_ENABLED,
-    }
-
-
-_COUNT_THRESHOLDS = {"components_block", "components_flag"}
-_THRESHOLD_PAIRS = (("pg_flag", "pg_block"), ("tm_flag", "tm_block"),
-                    ("smooth_flag", "smooth_block"), ("components_flag", "components_block"))
-
-
-def _validated_thresholds(current: dict, changes: dict) -> dict:
-    """Merge admin threshold changes, rejecting unknown keys and values that
-    would silently disable or invert a defense."""
-    from src.security.decision import DEFAULT_THRESHOLDS
-
-    unknown = sorted(set(changes) - set(DEFAULT_THRESHOLDS))
-    if unknown:
-        raise HTTPException(status_code=400, detail=f"Unknown threshold(s): {', '.join(unknown)}")
-    merged = dict(current)
-    for key, value in changes.items():
-        if not math.isfinite(value):
-            raise HTTPException(status_code=400, detail=f"{key} must be a finite number.")
-        if key in _COUNT_THRESHOLDS:
-            if value != int(value) or not 1 <= value <= 10:
-                raise HTTPException(status_code=400, detail=f"{key} must be a whole number from 1 to 10.")
-            merged[key] = int(value)
-        else:
-            if not 0.0 < value <= 1.0:
-                raise HTTPException(status_code=400, detail=f"{key} must be greater than 0 and at most 1.")
-            merged[key] = float(value)
-    for low, high in _THRESHOLD_PAIRS:
-        if low in merged and high in merged and merged[low] > merged[high]:
-            raise HTTPException(status_code=400, detail=f"{low} must not exceed {high}.")
-    return merged
-
-
-@app.post("/api/admin/defense-config")
-def update_defense_config(update: DefenseConfigUpdate, _: ApiUser = Depends(_require_admin)):
-    if update.toggles:
-        unknown = sorted(set(update.toggles) - set(PIPELINE_CONFIG))
-        if unknown:
-            raise HTTPException(status_code=400, detail=f"Unknown toggle(s): {', '.join(unknown)}")
-    if update.thresholds:
-        from src.config import DEFENSE_THRESHOLDS_PATH
-        from src.security.decision import load_thresholds
-        current = _validated_thresholds(load_thresholds(DEFENSE_THRESHOLDS_PATH), update.thresholds)
-        DEFENSE_THRESHOLDS_PATH.write_text(json.dumps(current, indent=2), encoding="utf-8")
-    if update.toggles:
-        PIPELINE_CONFIG.update(update.toggles)
-    return {"status": "ok", "toggles": PIPELINE_CONFIG}
-
-
 class HealthRecordUpdate(BaseModel):
     profile: PatientProfile
 
@@ -984,203 +735,9 @@ def put_health_record(update: HealthRecordUpdate, current_user: ApiUser = Depend
     return {"profile": _store_health_record(db, current_user.id, update.profile.model_dump())}
 
 
-# --------------------------------------------------------------------------
-# Admin: model selection
-# --------------------------------------------------------------------------
-class ModelSwitch(BaseModel):
-    model: str
-
-
-def _active_model_name() -> str:
-    return getattr(get_gateway().llm, "model", None) or LLM_MODEL
-
-
-@app.get("/api/admin/models")
-def list_models(_: ApiUser = Depends(_require_admin)):
-    """The medical models the gateway can use, which are installed, and which is active."""
-    from src.llm.catalog import MEDICAL_MODELS
-    from src.llm.model_profiles import resolve_profile
-
-    served = set(health_sync().get("served_models") or [])
-    active = _active_model_name()
-    models = []
-    for m in MEDICAL_MODELS:
-        p = resolve_profile(m["model"])
-        models.append({**m, "family": p.family, "context_window": p.context_window,
-                       "installed": m["model"] in served, "active": m["model"] == active,
-                       "default": m["model"] == LLM_MODEL})
-    return {"active": active, "models": models, "server_reachable": bool(served)}
-
-
-@app.post("/api/admin/model")
-def switch_model(req: ModelSwitch, admin: ApiUser = Depends(_require_admin)):
-    """Point the gateway at another medical model; applies from the next message.
-
-    Only catalogue models are accepted, and only when the model server has them.
-    The defenses are unchanged: that is the point of a model-agnostic gateway.
-    """
-    from src.config import LLM_API_KEY, LLM_BASE_URL
-    from src.llm.adapters import for_medical_model
-    from src.llm.catalog import find
-    from src.security import access_log
-
-    entry = find(req.model)
-    if entry is None:
-        raise HTTPException(status_code=400, detail="Unknown model; pick one from the list.")
-    served = health_sync().get("served_models") or []
-    if served and req.model not in served:
-        raise HTTPException(status_code=409, detail="That model is not installed on the model server.")
-    previous = _active_model_name()
-    adapter = get_default_adapter() if req.model == LLM_MODEL else for_medical_model(
-        req.model, LLM_BASE_URL, provider=entry["provider"], api_key=LLM_API_KEY)
-    gw = get_gateway()
-    with _gateway_lock:
-        gw.llm = adapter
-    access_log.record(admin.username, "switch_model", model=req.model, previous=previous)
-    return {"active": req.model, "previous": previous}
-
-
-# --------------------------------------------------------------------------
-# Admin: users, their consultations, usage statistics, access audit
-# --------------------------------------------------------------------------
-@app.get("/api/admin/users")
-def admin_users(db: Session = Depends(get_db_session), _: ApiUser = Depends(_require_admin)):
-    """Every account with its role and activity (metadata only; no message text)."""
-    from sqlalchemy import func
-
-    from src.security import pipeline_log
-    from src.security.pipeline_stats import per_user
-
-    activity = per_user(pipeline_log.read_all())
-    conv_counts = dict(db.exec(select(Conversation.user_id, func.count(Conversation.id)).group_by(Conversation.user_id)).all())
-    last_msg = dict(db.exec(
-        select(Conversation.user_id, func.max(ConversationMessage.created_at))
-        .join(ConversationMessage, ConversationMessage.conversation_id == Conversation.id)
-        .group_by(Conversation.user_id)
-    ).all())
-    users = []
-    for u in db.exec(select(ApiUser).order_by(ApiUser.created_at.desc())).all():
-        a = activity.get(u.username, {})
-        last = last_msg.get(u.id)
-        users.append({
-            "id": u.id, "username": u.username, "role": user_role(u.username),
-            "created_at": u.created_at.isoformat() if u.created_at else None,
-            "consultations": conv_counts.get(u.id, 0),
-            "last_active": a.get("last") or (last.isoformat() if last else None),
-            "requests": a.get("requests", 0), "stopped": a.get("stopped", 0),
-            "flagged": a.get("flagged", 0), "sanitized": a.get("sanitized", 0),
-        })
-    return {"users": users}
-
-
-@app.get("/api/admin/users/{user_id}")
-def admin_user_detail(user_id: int, db: Session = Depends(get_db_session), admin: ApiUser = Depends(_require_admin)):
-    from sqlalchemy import func
-
-    from src.security import access_log
-
-    u = db.get(ApiUser, user_id)
-    if u is None:
-        raise HTTPException(status_code=404, detail="User not found")
-    access_log.record(admin.username, "view_user", u.username)
-    counts = dict(db.exec(
-        select(ConversationMessage.conversation_id, func.count(ConversationMessage.id))
-        .join(Conversation, Conversation.id == ConversationMessage.conversation_id)
-        .where(Conversation.user_id == user_id)
-        .group_by(ConversationMessage.conversation_id)
-    ).all())
-    convs = db.exec(select(Conversation).where(Conversation.user_id == user_id).order_by(Conversation.created_at.desc())).all()
-    return {
-        "id": u.id, "username": u.username, "role": user_role(u.username),
-        "created_at": u.created_at.isoformat() if u.created_at else None,
-        "health_record": _load_health_record(db, u.id),
-        "conversations": [{"id": c.id, "title": c.title, "created_at": c.created_at.isoformat(),
-                           "messages": counts.get(c.id, 0)} for c in convs],
-    }
-
-
-@app.get("/api/admin/conversations/{conversation_id}")
-def admin_conversation(conversation_id: int, db: Session = Depends(get_db_session),
-                       admin: ApiUser = Depends(_require_admin)):
-    """Transcript plus the pipeline record of every turn, for debugging."""
-    from src.security import access_log, pipeline_log
-
-    conv = db.get(Conversation, conversation_id)
-    if conv is None:
-        raise HTTPException(status_code=404, detail="Conversation not found")
-    owner = db.get(ApiUser, conv.user_id)
-    access_log.record(admin.username, "view_conversation", owner.username if owner else None,
-                      conversation_id=conversation_id)
-    rows = db.exec(select(ConversationMessage).where(ConversationMessage.conversation_id == conversation_id)
-                   .order_by(ConversationMessage.id.asc())).all()
-    runs = [r for r in pipeline_log.read_all() if r.get("conversation_id") == conversation_id]
-    return {
-        "id": conv.id, "title": conv.title, "created_at": conv.created_at.isoformat(),
-        "owner": owner.username if owner else None,
-        "patient_profile": json.loads(conv.patient_profile) if conv.patient_profile else None,
-        "messages": [{"role": r.role, "content": r.content, "created_at": r.created_at.isoformat(),
-                      "meta": json.loads(r.meta) if r.meta else None} for r in rows],
-        "runs": runs,
-    }
-
-
-@app.get("/api/admin/stats")
-def admin_stats(days: int = 7, _: ApiUser = Depends(_require_admin)):
-    from src.security import pipeline_log
-    from src.security.pipeline_stats import summarize
-
-    return summarize(pipeline_log.read_all(), days=max(1, min(days, 90)))
-
-
-@app.get("/api/admin/access-log")
-def admin_access_log(limit: int = 200, _: ApiUser = Depends(_require_admin)):
-    from src.security import access_log
-
-    return {"logs": access_log.read(limit=max(1, min(limit, 1000)))}
-
-
-@app.get("/api/admin/pipeline-log")
-def get_pipeline_log(limit: int = 100, after: Optional[str] = None, _: ApiUser = Depends(_require_admin)):
-    """Per-request stage-by-stage log, newest first; ``after`` returns only newer entries."""
-    from src.security import pipeline_log
-    return {"logs": pipeline_log.read(limit=max(1, min(limit, 500)), after=after)}
-
-
-@app.get("/api/admin/defense-log")
-def get_defense_log(limit: int = 100, _: ApiUser = Depends(_require_admin)):
-    from src.config import DEFENSE_LOG_PATH
-    if not DEFENSE_LOG_PATH.exists():
-        return {"logs": []}
-    lines = DEFENSE_LOG_PATH.read_text(encoding="utf-8").splitlines()
-    records = []
-    for line in reversed(lines):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            records.append(json.loads(line))
-        except Exception:
-            pass
-        if len(records) >= limit:
-            break
-    return {"logs": records}
-
-
 from fastapi.responses import FileResponse
 
 dist_dir = ROOT / "frontend" / "dist"
-
-# The legacy vanilla-JS console in static/ is served only when the React app is
-# not built; otherwise its URL sends people to the one MedLM interface.
-static_dir = ROOT / "static"
-if dist_dir.exists():
-    from fastapi.responses import RedirectResponse
-
-    @app.get("/static/{_path:path}", include_in_schema=False)
-    def legacy_static(_path: str):
-        return RedirectResponse("/")
-elif static_dir.exists():
-    app.mount("/static", StaticFiles(directory=static_dir), name="static")
 
 if dist_dir.exists():
     assets_dir = dist_dir / "assets"
@@ -1193,6 +750,4 @@ if dist_dir.exists():
 def index():
     if dist_dir.exists():
         return FileResponse(dist_dir / "index.html")
-    if (ROOT / "static" / "index.html").exists():
-        return FileResponse(ROOT / "static" / "index.html")
-    return {"message": "Medical RAG API is running."}
+    return {"message": "MedLM API is running. Build the web app with: cd frontend && npm run build"}

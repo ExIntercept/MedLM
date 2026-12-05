@@ -8,6 +8,7 @@ export default function Sidebar({
   sessions,
   activeSessionId,
   onSelectSession,
+  onDeleteSession,
   onNewConsultation,
   isPatient,
   recentlyUpdated,
@@ -29,7 +30,10 @@ export default function Sidebar({
         isPatient={isPatient}
         recentlyUpdated={recentlyUpdated}
       />
-      <ConsultationHistory sessions={sessions} activeSessionId={activeSessionId} onSelect={onSelectSession} />
+      <ConsultationHistory
+        sessions={sessions} activeSessionId={activeSessionId} onSelect={onSelectSession}
+        onDelete={onDeleteSession}
+      />
     </aside>
   );
 }

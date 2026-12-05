@@ -8,6 +8,7 @@ from sqlalchemy.pool import StaticPool
 from sqlmodel import Session, SQLModel, create_engine
 
 from src.api import server
+from src.auth import throttle
 from src.auth.security import hash_password, password_too_long, verify_password
 from src.db import models  # noqa: F401  (registers the tables)
 from src.db.orm import get_db_session
@@ -27,7 +28,7 @@ def client(monkeypatch):
             yield db
 
     monkeypatch.setattr(server, "ENGINE", engine)
-    monkeypatch.setattr(server, "ADMIN_USERNAMES", {"admin"})
+    monkeypatch.setattr("src.config.ADMIN_USERNAMES", {"admin"})
     monkeypatch.setenv("CLINICIAN_USERNAMES", "dr_rao")
     server.app.dependency_overrides[get_db_session] = _session
     try:
@@ -185,9 +186,8 @@ def test_model_unavailable_is_reported_politely():
 
 # --- password guessing is throttled ----------------------------------------
 def test_login_is_throttled_after_repeated_failures(client, monkeypatch):
-    monkeypatch.setattr(server, "_login_failures", {})
     _register(client, "patient_gus")
-    for _ in range(server.LOGIN_MAX_FAILURES):
+    for _ in range(throttle.LOGIN_MAX_FAILURES):
         assert client.post("/api/auth/login", data={"username": "patient_gus", "password": "wrong password!"}).status_code == 401
     blocked = client.post("/api/auth/login", data={"username": "patient_gus", "password": STRONG})
     assert blocked.status_code == 429 and "Retry-After" in blocked.headers
@@ -197,9 +197,48 @@ def test_login_is_throttled_after_repeated_failures(client, monkeypatch):
 
 
 def test_successful_login_clears_failures(client, monkeypatch):
-    monkeypatch.setattr(server, "_login_failures", {})
     _register(client, "patient_ivy")
-    for _ in range(server.LOGIN_MAX_FAILURES - 1):
+    for _ in range(throttle.LOGIN_MAX_FAILURES - 1):
         client.post("/api/auth/login", data={"username": "patient_ivy", "password": "wrong password!"})
     assert client.post("/api/auth/login", data={"username": "patient_ivy", "password": STRONG}).status_code == 200
-    assert not server._login_failures
+    for _ in range(throttle.LOGIN_MAX_FAILURES - 1):  # the earlier failures no longer count
+        client.post("/api/auth/login", data={"username": "patient_ivy", "password": "wrong password!"})
+    assert client.post("/api/auth/login", data={"username": "patient_ivy", "password": STRONG}).status_code == 200
+
+
+def test_throttle_survives_restart_and_limits_spraying():
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    SQLModel.metadata.create_all(engine)
+    with Session(engine) as db:
+        for _ in range(throttle.LOGIN_MAX_FAILURES):
+            throttle.record_failure(db, "Victim", "1.2.3.4", now=1000.0)
+    with Session(engine) as db:  # a new session, as after a restart
+        assert throttle.retry_after(db, "victim", "1.2.3.4", now=1001.0) > 0
+        assert throttle.retry_after(db, "victim", "5.6.7.8", now=1001.0) == 0
+        assert throttle.retry_after(db, "victim", "1.2.3.4", now=1000.0 + throttle.LOGIN_WINDOW_S + 1) == 0
+        for i in range(throttle.LOGIN_MAX_FAILURES_PER_CLIENT):
+            throttle.record_failure(db, f"user{i}", "9.9.9.9", now=2000.0)
+        assert throttle.retry_after(db, "someone_new", "9.9.9.9", now=2001.0) > 0
+
+
+def _login(client, name):
+    assert client.post("/api/auth/login", data={"username": name, "password": STRONG}).status_code == 200
+
+
+def test_user_can_delete_own_conversation_but_not_others(client):
+    _register(client, "patient_jo"); _register(client, "patient_kim")
+    _login(client, "patient_kim")
+    other = client.post("/api/conversations/new", json={}).json()["conversation_id"]
+    _login(client, "patient_jo")
+    mine = client.post("/api/conversations/new", json={}).json()["conversation_id"]
+    assert client.delete(f"/api/conversations/{other}").status_code == 404
+    assert client.delete(f"/api/conversations/{mine}").status_code == 204
+    assert client.get(f"/api/conversations/{mine}").status_code == 404
+
+
+def test_user_can_delete_account(client):
+    _register(client, "patient_lee")
+    _login(client, "patient_lee")
+    client.post("/api/conversations/new", json={})
+    assert client.delete("/api/account").status_code == 204
+    assert client.post("/api/auth/login", data={"username": "patient_lee", "password": STRONG}).status_code == 401

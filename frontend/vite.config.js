@@ -11,4 +11,8 @@ export default defineConfig({
       '/api': { target: 'http://127.0.0.1:8600', changeOrigin: true },
     },
   },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{js,jsx}'],
+  },
 })

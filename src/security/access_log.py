@@ -25,6 +25,9 @@ def record(admin: str, action: str, subject_user: Optional[str] = None, **detail
         "subject_user": subject_user,
         **{k: v for k, v in detail.items() if v is not None},
     }
+    from src.config import AUDIT_LOG_RETENTION_DAYS
+    from src.security.log_privacy import maybe_purge
+    maybe_purge(ACCESS_LOG_PATH, AUDIT_LOG_RETENTION_DAYS, _lock)
     with _lock:
         try:
             ACCESS_LOG_PATH.parent.mkdir(parents=True, exist_ok=True)

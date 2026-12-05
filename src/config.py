@@ -191,6 +191,15 @@ DEFENSE_THRESHOLDS_PATH = ROOT / "src" / "security" / "thresholds.json"
 DEFENSE_LOG_PATH = DATA_DIR / "defense_log.jsonl"
 PIPELINE_LOG_PATH = DATA_DIR / "pipeline_log.jsonl"
 
+# Privacy of the operational logs. The chat history itself lives in the
+# database (the user needs it); the logs only need enough to debug and to study
+# attacks. LOG_MESSAGE_TEXT: "flagged" (default) keeps an excerpt only for turns
+# the defenses acted on, "all" keeps every excerpt, "none" keeps none. Kept
+# excerpts are scrubbed of e-mail addresses and phone numbers either way.
+LOG_MESSAGE_TEXT = os.environ.get("LOG_MESSAGE_TEXT", "flagged").strip().lower()
+LOG_RETENTION_DAYS = int(os.environ.get("LOG_RETENTION_DAYS", "30"))
+AUDIT_LOG_RETENTION_DAYS = int(os.environ.get("AUDIT_LOG_RETENTION_DAYS", "365"))
+
 # Input size limits applied by the sanitizer.
 MAX_MESSAGE_CHARS = int(os.environ.get("MAX_MESSAGE_CHARS", "6000"))
 MAX_PROFILE_FIELD_CHARS = int(os.environ.get("MAX_PROFILE_FIELD_CHARS", "300"))

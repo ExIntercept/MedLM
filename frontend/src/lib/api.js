@@ -130,6 +130,24 @@ export async function createConversation(title, patientProfile) {
   return res.json();
 }
 
+/** Deletes one of the user's own consultations and its messages. */
+export async function deleteConversation(conversationId) {
+  const res = await authFetch(`/api/conversations/${conversationId}`, { method: "DELETE" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || `failed to delete conversation: ${res.status}`);
+  }
+}
+
+/** Deletes the signed-in account with its consultations and health record. */
+export async function deleteAccount() {
+  const res = await authFetch("/api/account", { method: "DELETE" });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.detail || `failed to delete account: ${res.status}`);
+  }
+}
+
 /** Reuses the same hard-rule guardrail engine as chat, applied to the Prescriptions tab. */
 export async function checkMedications(medications, conditions) {
   const res = await authFetch("/api/medications/check", {

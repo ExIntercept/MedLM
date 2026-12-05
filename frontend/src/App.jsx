@@ -7,6 +7,7 @@ import Sidebar from "./components/Sidebar/Sidebar";
 import ChatThread from "./components/Chat/ChatThread";
 import ChatInput from "./components/Chat/ChatInput";
 import MedicalRecords from "./components/Records/MedicalRecords";
+import DeleteAccount from "./components/Records/DeleteAccount";
 import Prescriptions from "./components/Prescriptions/Prescriptions";
 import EvidenceExplorer from "./components/Evidence/EvidenceExplorer";
 import EvaluationDashboard from "./components/EvaluationDashboard";
@@ -14,7 +15,8 @@ import AdminConsole from "./components/Admin/AdminConsole";
 import LoginPage from "./components/Auth/LoginPage";
 import { useChatStream } from "./hooks/useChatStream";
 import { useAuth } from "./context/AuthContext";
-import { createConversation, getConversationDetail, getConversations, getHealthRecord, saveHealthRecord } from "./lib/api";
+import { useToast } from "./context/ToastContext";
+import { createConversation, deleteConversation, getConversationDetail, getConversations, getHealthRecord, saveHealthRecord } from "./lib/api";
 import { EMPTY_PROFILE, PROFILE_FIELDS, normalizeProfile } from "./lib/profile";
 import { cn } from "./lib/cn";
 import { useTheme } from "./lib/theme";
@@ -22,6 +24,7 @@ import { useTheme } from "./lib/theme";
 
 function Workspace() {
   const { user, logout } = useAuth();
+  const { showToast } = useToast();
   const { theme, toggle: toggleTheme } = useTheme();
   const role = user?.role || "patient";
   const isClinician = role === "clinician" || role === "admin";
@@ -123,6 +126,23 @@ function Workspace() {
     setActiveTab("consultation");
   };
 
+  const handleDeleteConversation = async (id) => {
+    try {
+      if (id === conversationId) {
+        stop();
+        selectRequest.current += 1;
+      }
+      await deleteConversation(id);
+      if (id === conversationId) {
+        setConversationId(null);
+        reset([]);
+      }
+      refreshConversations();
+    } catch (err) {
+      showToast(err.message || "Could not delete the consultation.", "error");
+    }
+  };
+
   const handleSelectConversation = async (id) => {
     // Only the latest selection may update the form: a slow response for a
     // conversation the user has already left is dropped.
@@ -201,6 +221,7 @@ function Workspace() {
               sessions={conversations}
               activeSessionId={conversationId}
               onSelectSession={handleSelectConversation}
+              onDeleteSession={handleDeleteConversation}
               onNewConsultation={handleNewConsultation}
             />
 
@@ -255,11 +276,23 @@ function Workspace() {
         )}
 
         {visibleTab === "records" && (
-          <MedicalRecords
-            sessions={conversations}
-            isPatient={isPatient}
-            onRecordSaved={(p) => setProfile((prev) => normalizeProfile({ ...p, duration: prev.duration }))}
-          />
+          <>
+            <MedicalRecords
+              sessions={conversations}
+              isPatient={isPatient}
+              onRecordSaved={(p) => setProfile((prev) => normalizeProfile({ ...p, duration: prev.duration }))}
+            />
+            {role !== "admin" && (
+              <DeleteAccount
+                username={user?.username || ""}
+                onDeleted={() => {
+                  stop();
+                  showToast("Your account and data were deleted.", "success");
+                  logout();
+                }}
+              />
+            )}
+          </>
         )}
         {visibleTab === "prescriptions" && <Prescriptions profile={profile} />}
         {visibleTab === "evidence" && <EvidenceExplorer mode={chatMode} />}

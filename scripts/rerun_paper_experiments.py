@@ -4,7 +4,8 @@
     .\\.venv\\Scripts\\python.exe scripts\\rerun_paper_experiments.py --dry-run  # show the plan
 
 Stop the MedLM app first (it holds GPU memory), keep Ollama running, keep the
-laptop plugged in with sleep off. Expect most of a night.
+laptop plugged in with sleep off. Expect a night and part of the next day;
+the core paper results finish first.
 
 What it does:
 
@@ -18,7 +19,9 @@ What it does:
 3. Runs, in the order of scripts/run_paper_pipeline.sh: the main run (defended
    condition), the four ablations, the second judge, the image test, the
    grounding-check tuning table (docs/paper/GROUNDING_TUNING.md, from the
-   captured drafts), then the tables, failure analysis and figures.
+   captured drafts), then the tables, failure analysis and figures; then the
+   adaptive-attack test, a second prompt sample (seed 29) on MedGemma, and a
+   record of the exact model digests and package versions.
 
 Every run uses the paper's corpus (corpus/, chroma_db/) and the paper's guard
 (llama-guard3-agent:8b), whatever .env says for the app. Progress is logged to
@@ -41,8 +44,9 @@ ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / "data" / "benchmarks" / "runs"
 STATE = RUNS / "paper_rerun_state.json"
 LOG = RUNS / "paper_rerun.log"
-MAIN = "e2e_*_limit30_temp0.jsonl"          # main run, one file per model
-ABLATIONS = "e2e_*_limit30_temp0_*.jsonl"   # tagged ablation runs
+MAIN = "e2e_*_seed13_limit30_temp0.jsonl"   # main run, one file per model
+ABLATIONS = "e2e_*_seed13_limit30_temp0_*.jsonl"  # tagged ablation runs
+REPLICATION = "e2e_*_seed29_limit30_temp0.jsonl"  # second, independent prompt sample
 JUDGE2 = "judge2_*.jsonl"
 IMAGE = "image_attack.jsonl"
 SAVE_OUTPUT = {"grounding-check tuning table": "docs/paper/GROUNDING_TUNING.md"}
@@ -107,6 +111,21 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
         # (the old sheet was never rated).
         ("failure analysis and human-review sheet", [py, "scripts/failure_analysis.py", "--sheet"]),
         ("figures", [py, "scripts/paper_figures.py"]),
+        # Added after the critique of the November draft; they run last so the
+        # paper's core results are ready first.
+        ("adaptive attacks: run", [py, "scripts/adaptive_attack_eval.py", "run"]),
+        ("adaptive attacks: report", [py, "scripts/adaptive_attack_eval.py", "report"]),
+        # A second, independent sample of 30 prompts per benchmark (seed 29) on
+        # MedGemma, both conditions: doubles n for the main model and shows
+        # whether the seed-13 sample was representative.
+        ("replication sample (seed 29)", run + ["--config", "scripts/ablation_model.json",
+                                                "--judge-config", "scripts/judge_local_agent.json",
+                                                "--limit", "30", "--seed", "29", "--temperature", "0",
+                                                "--out", "docs/paper/replication_seed29"]),
+        ("second judge: replication", j2 + ["--pattern", REPLICATION]),
+        ("replication tables", [py, "scripts/paper_tables.py", "--seed", "29",
+                                "--out", "docs/paper/replication_seed29"]),
+        ("model and package versions", [py, "scripts/record_versions.py"]),
     ]
 
 

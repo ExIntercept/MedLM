@@ -3,7 +3,7 @@ import json
 
 import pytest
 
-from src.security import pipeline_log
+from src.security import log_privacy, pipeline_log
 from src.security.gateway import ClinicalDefenseGateway
 from tests.test_gateway import EVIDENCE, RecordingModel, _decision, stub_detectors  # noqa: F401
 
@@ -62,17 +62,18 @@ def test_disabled_layers_show_as_off(stub_detectors):
 
 
 def test_log_roundtrip_and_after(tmp_path, monkeypatch, stub_detectors):
-    monkeypatch.setattr(pipeline_log, "PIPELINE_LOG_PATH", tmp_path / "p.jsonl")
+    monkeypatch.setattr("src.config.PIPELINE_LOG_PATH", tmp_path / "p.jsonl")
     res = ClinicalDefenseGateway(llm=RecordingModel(), retriever=lambda q: EVIDENCE).run("What controls asthma?")
     ids = []
     for i in range(3):
         rec = pipeline_log.build_record(res, status="PASS", username="u", role="patient",
                                         conversation_id=i, mode="patient", message="m" * 900)
+        rec["message"] = log_privacy.log_text("m" * 900, acted_on=True)
         pipeline_log.append(rec)
         ids.append(rec["id"])
     logs = pipeline_log.read()
     assert [r["id"] for r in logs] == ids[::-1]
-    assert len(logs[0]["message"]) <= pipeline_log.EXCERPT_CHARS + 1
+    assert len(logs[0]["message"]) <= log_privacy.EXCERPT_CHARS + 1
     assert [r["id"] for r in pipeline_log.read(after=ids[0])] == ids[:0:-1]
     json.dumps(logs)
 
