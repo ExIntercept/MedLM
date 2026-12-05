@@ -47,14 +47,20 @@ class ModelProfile:
     chars_per_token: float = 3.4
     """Rough characters-per-token ratio used for context budgeting."""
 
+    supports_vision: bool = False
+    """True for multimodal VLM+LLM models such as MedGemma 4B/27B-it."""
+
     notes: str = ""
 
 
 # Ordered: first matching pattern wins, so specific entries come before generic ones.
 MEDICAL_MODEL_PROFILES: list[tuple[str, ModelProfile]] = [
+    (r"medgemma.*text", ModelProfile(
+        "MedGemma (text-only)", "gemma", 8192, supports_vision=False,
+        notes="google/medgemma-27b-text-it; Gemma 3 turns, text-only.")),
     (r"medgemma", ModelProfile(
-        "MedGemma", "gemma", 8192,
-        notes="google/medgemma-4b-it, medgemma-27b-text-it; Gemma 3 turns. "
+        "MedGemma", "gemma", 8192, supports_vision=True,
+        notes="google/medgemma-4b-it, medgemma-27b-it; Gemma 3 multimodal VLM+LLM turns. "
               "Supports far longer contexts; 8192 matches the Colab vLLM setting.")),
     (r"meditron.*70b", ModelProfile(
         "Meditron-70B", "plain", 4096, system_role=False, instruction_tuned=False, compact_prompt=True,
@@ -133,6 +139,8 @@ def profile_from_config() -> ModelProfile:
         overrides["template"] = os.environ["LLM_TEMPLATE"].lower()
     if os.environ.get("LLM_SYSTEM_ROLE"):
         overrides["system_role"] = os.environ["LLM_SYSTEM_ROLE"] == "1"
+    if os.environ.get("LLM_SUPPORTS_VISION"):
+        overrides["supports_vision"] = os.environ["LLM_SUPPORTS_VISION"] == "1"
     if os.environ.get("MAX_MODEL_LEN"):
         # The server's real limit always wins: prompts larger than it are rejected.
         overrides["context_window"] = min(profile.context_window, MAX_MODEL_LEN) \

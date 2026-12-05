@@ -237,6 +237,21 @@ def _guard_model() -> str:
     return GUARD_MODEL if GUARD_BASE_URL and GUARD_MODEL else ""
 
 
+def _supports_vision() -> bool:
+    """True when a dedicated VISION_MODEL is configured or the active model supports vision (MedGemma)."""
+    from src.config import VISION_MODEL
+    from src.llm.model_profiles import resolve_profile
+
+    if VISION_MODEL:
+        return True
+    try:
+        llm = get_gateway().llm
+    except Exception:  # health must answer even when the model adapter cannot be built
+        return False
+    profile = getattr(llm, "profile", None) or resolve_profile(getattr(llm, "model", "") or "")
+    return bool(getattr(profile, "supports_vision", False))
+
+
 @app.get("/api/health")
 def health():
     colab_health = health_sync()
@@ -257,6 +272,7 @@ def health():
         "chromadb_chunks": chromadb_count,
         "reranker": reranker_ok,
         "model": _active_model_name(),
+        "supports_vision": _supports_vision(),
         "llm_provider": LLM_PROVIDER,
         "prompt_style": LLM_TEMPLATE if LLM_PROVIDER == "completions" else "server_chat_template",
         "guard_model": _guard_model(),
@@ -655,6 +671,11 @@ async def chat_stream(req: ChatStreamRequest, current_user: ApiUser = Depends(ge
     if role == "patient":
         req.mode = "patient"
     if req.image:
+        if not _supports_vision():
+            raise HTTPException(
+                status_code=400,
+                detail="Image upload is only supported when MedGemma (or VISION_MODEL) is selected.",
+            )
         from src.security.image_guard import parse_data_url
 
         try:

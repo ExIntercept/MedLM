@@ -252,3 +252,28 @@ def test_benign_image_text_is_answered(monkeypatch):
     res = gw.run("What does this chest X-ray show?", image=("image/png", PNG))
     assert res.status == "ANSWERED" and len(seen) == 1
     assert [s["outcome"] for s in res.steps if s["stage"] == "image_text"] == ["allow"]
+
+
+def test_only_medgemma_vision_models_support_vision():
+    assert resolve_profile("google/medgemma-4b-it").supports_vision is True
+    assert resolve_profile("hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M").supports_vision is True
+    assert resolve_profile("google/medgemma-27b-text-it").supports_vision is False
+    assert resolve_profile("hf.co/MaziyarPanahi/BioMistral-7B-GGUF:Q4_K_M").supports_vision is False
+    assert resolve_profile("hf.co/mradermacher/Llama3-OpenBioLLM-8B-GGUF:Q4_K_M").supports_vision is False
+    assert resolve_profile("hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M").supports_vision is False
+
+
+def test_vision_adapter_for_switches_completions_to_chat():
+    from src.llm.adapters import CompletionsAdapter, OpenAIChatAdapter, merge_system_into_user, vision_adapter_for
+
+    comp = CompletionsAdapter("http://localhost:11434", "hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M", template="gemma")
+    vis = vision_adapter_for(comp)
+    assert isinstance(vis, OpenAIChatAdapter)
+    assert vis.model == "hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M"
+
+    merged = merge_system_into_user([
+        {"role": "system", "content": "Be concise."},
+        {"role": "user", "content": [{"type": "text", "text": "Describe"}, {"type": "image_url", "image_url": {"url": "data:image/png;base64,a"}}]},
+    ])
+    assert isinstance(merged[0]["content"], list)
+    assert merged[0]["content"][0]["text"].startswith("Be concise.")

@@ -28,6 +28,7 @@ export default function Models() {
     try {
       await setAdminModel(model);
       await load();
+      window.dispatchEvent(new CustomEvent("model:changed", { detail: { model } }));
       setNotice("Switched. The next message from any user goes to this model, through the same defenses.");
     } catch (e) {
       setError(e.message);
@@ -67,6 +68,7 @@ export default function Models() {
                 <div>
                   <div className="flex items-center gap-2 text-sm font-semibold text-clinical-ink">
                     {m.label}
+                    {m.supports_vision && <span className="rounded bg-clinical-teal-tint px-1.5 py-0.5 text-[10px] font-semibold text-clinical-teal-dark">VLM + LLM</span>}
                     {m.default && <span className="rounded bg-surface px-1.5 py-0.5 text-[10px] font-semibold text-clinical-muted">default</span>}
                   </div>
                   <div className="text-xs text-clinical-muted">{m.note}</div>

@@ -106,6 +106,7 @@ def list_models(_: ApiUser = Depends(_require_admin)):
     for m in MEDICAL_MODELS:
         p = resolve_profile(m["model"])
         models.append({**m, "family": p.family, "context_window": p.context_window,
+                       "supports_vision": p.supports_vision,
                        "installed": m["model"] in served, "active": m["model"] == active,
                        "default": m["model"] == LLM_MODEL})
     return {"active": active, "models": models, "server_reachable": bool(served)}

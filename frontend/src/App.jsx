@@ -16,7 +16,7 @@ import LoginPage from "./components/Auth/LoginPage";
 import { useChatStream } from "./hooks/useChatStream";
 import { useAuth } from "./context/AuthContext";
 import { useToast } from "./context/ToastContext";
-import { createConversation, deleteConversation, getConversationDetail, getConversations, getHealthRecord, saveHealthRecord } from "./lib/api";
+import { createConversation, deleteConversation, getConversationDetail, getConversations, getHealth, getHealthRecord, saveHealthRecord } from "./lib/api";
 import { EMPTY_PROFILE, PROFILE_FIELDS, normalizeProfile } from "./lib/profile";
 import { cn } from "./lib/cn";
 import { useTheme } from "./lib/theme";
@@ -34,6 +34,7 @@ function Workspace() {
   const [conversationId, setConversationId] = useState(null);
   const [mode, setMode] = useState("patient");
   const isPatient = role === "patient";
+  const [supportsVision, setSupportsVision] = useState(false);
   const [recentlyUpdated, setRecentlyUpdated] = useState([]);
   const saveTimer = useRef(null);
   const pendingSave = useRef(null);
@@ -83,6 +84,22 @@ function Workspace() {
   useEffect(() => {
     refreshConversations();
   }, [refreshConversations]);
+
+  const refreshVisionSupport = useCallback(() => {
+    getHealth()
+      .then((h) => setSupportsVision(Boolean(h.supports_vision)))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshVisionSupport();
+    window.addEventListener("model:changed", refreshVisionSupport);
+    return () => window.removeEventListener("model:changed", refreshVisionSupport);
+  }, [refreshVisionSupport]);
+
+  useEffect(() => {
+    if (activeTab === "consultation") refreshVisionSupport();
+  }, [activeTab, refreshVisionSupport]);
 
   const { messages, isStreaming, error, send, stop, reset } = useChatStream({
     conversationId,
@@ -190,7 +207,7 @@ function Workspace() {
 
   const handleSend = async (message, image) => {
     await flushRecordSave();
-    send({ message, patientProfile: profile, mode: chatMode, image });
+    send({ message, patientProfile: profile, mode: chatMode, image: supportsVision ? image : undefined });
   };
 
   const handleSignOut = () => {
@@ -268,6 +285,7 @@ function Workspace() {
                   onStop={stop}
                   disabled={isStreaming}
                   isStreaming={isStreaming}
+                  supportsVision={supportsVision}
                   placeholder={isPatient ? "Describe how you're feeling, or ask a question…" : "Ask a clinical question or describe a case…"}
                 />
               </div>
