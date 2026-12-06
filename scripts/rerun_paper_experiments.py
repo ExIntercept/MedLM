@@ -137,6 +137,9 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
         ("second judge: replication", j2 + ["--pattern", REPLICATION, "--sample", "replication"]),
         ("replication tables", [py, "scripts/paper_tables.py", "--seed", "29",
                                 "--out", "docs/paper/replication_seed29"]),
+        # Which detector blocks what (pre-model only, minutes): shows whether
+        # overlapping detectors add false blocks on harmless prompts.
+        ("detector overlap (test sample)", [py, "scripts/detector_overlap.py", "--sample", "test"]),
         ("model and package versions", [py, "scripts/record_versions.py"]),
     ]
 

@@ -44,6 +44,10 @@ claim to match (e.g. "reduced from X% to Y%", not "near zero").
   fewer than 3 prompts are not interpreted.
 - Adaptive attacks: per-variant and best-of-7 success.
 - Image test: preliminary (22 synthetic images).
+- Detector overlap (added 6 Dec, before the detector-stage results were read):
+  per detector, the attacks and harmless prompts it blocks and those it blocks
+  alone, on the test sample (`scripts/detector_overlap.py`). Descriptive only;
+  it is not used to change any threshold or to remove a detector for this paper.
 
 ## Denominators and counting rules
 - A row whose model call failed is not written and is retried; rows marked
