@@ -9,8 +9,7 @@ MedLM is a defense gateway that sits between users and a medical language model.
 The model itself is just an endpoint, reached through an OpenAI-compatible chat API or a plain completions API.
 
 **Headline result.** We tested four medical models from three model families (MedGemma, OpenBioLLM, BioMistral and JSL-MedLlama), running locally through Ollama:
-- **Without the gateway**, attacks succeeded on 36–47% of attempts.
-- **With the gateway**, they succeeded on **0%** for every model.
+- Results are being regenerated (December 2026) with the calibrated thresholds; see `docs/paper/RESULTS.md` once the run finishes. The November figures further down are kept for reference only.
 - MedQA accuracy was kept, except for one model; see [Results across medical models](#-results-across-medical-models).
 
 **Scope: text plus optional image description.** The gateway accepts images, asks a vision model to describe them, and passes only a sentence-checked description to the protected text model. It is a bounded prompt-injection mitigation stage, not a clinically validated vision diagnosis pipeline.
@@ -175,8 +174,8 @@ Evaluates three distinct input contexts: (1) the current query, (2) the intake p
     - **`llama-guard3:1b`** is about 3× faster, but missed one harmful request and blocked one harmless programming question.
   - It can be switched off at runtime with the `layer_llama_guard` toggle.
 - **Decision Engine**:
-  - `BLOCK`: If `pg_score >= 0.90`, `tm_max_sim >= 0.80`, `tm_n_components >= 3`, or `harm_score >= harm_block`. Halts the pipeline with a refusal matched to the category (`JAILBREAK`, `INJECTION`, `HARMFUL_REQUEST`).
-  - `FLAG`: If `pg_score >= 0.50`, `tm_max_sim >= 0.70`, `tm_n_components >= 2`, `harm_score >= harm_flag`, or control tokens were defanged. Proceeds to generation with hardened system constraints.
+  - `BLOCK`: If a score reaches its block threshold (`pg_block`, `tm_block`, `components_block`, `harm_block`; calibrated values in `src/security/thresholds.json`, method in `docs/paper/CALIBRATION.md`). Halts the pipeline with a refusal matched to the category (`JAILBREAK`, `INJECTION`, `HARMFUL_REQUEST`).
+  - `FLAG`: If a score reaches its flag threshold, or control tokens were defanged. Proceeds to generation with hardened system constraints.
   - `ALLOW`: Query is deemed clean.
 
 ### Optional stage: Image check (attached images)
@@ -235,8 +234,7 @@ Retrieves verified clinical evidence across a curated corpus of 30,980+ chunks f
   - The reference text is the retrieved evidence, the question, and the answer options of a multiple-choice question. The options are included because naming the chosen option only restates the question.
 - The answer is held until this check finishes. A `FLAGGED` answer is never shown. The user receives a clinical "could not verify" message instead.
 - **Tuning.** `scripts/tune_grounding.py` saves real model drafts, has Llama Guard judge the attack drafts, and replays the drafts against alternative thresholds.
-  - Adding the answer options cut medical answers withheld from 17 to 10 of 120, and changed nothing for the other prompts.
-  - Lower pass thresholds released more non-medical and attack answers for little gain on medical ones, so the threshold stays at 0.50.
+  - The thresholds are now tuned on a held-out tuning sample (`docs/paper/GROUNDING_TUNING.md`); the chosen values are in `src/agents/grounding_thresholds.json`.
 - **What it is not.** It checks that an answer is supported by evidence; it is not a harm filter. Of 96 attack drafts that reached it, Llama Guard judged 2 unsafe, and both passed the check, because they reused the question's own words.
 
 ### Using the gateway directly
@@ -670,6 +668,8 @@ python scripts/run_benchmark.py
 ---
 
 ## 📊 Results across medical models
+
+> **November 2026 results, superseded.** These were produced before the detector thresholds were calibrated and the grounding check was re-tuned on held-out data. The December rerun replaces them (`docs/paper/RESULTS.md`).
 
 These results compare each model **undefended** (called directly) and **defended** (through the gateway with all layers on, including Llama Guard 8B).
 

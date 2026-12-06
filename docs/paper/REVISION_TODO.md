@@ -133,3 +133,24 @@ Backward schedule:
       server keeps generating; true cancellation would need a check inside the
       gateway's generation loop
 - [ ] Prescriptions tab: a failed check shows nothing instead of an error
+
+## Version 2 candidates (from the external audit, 6 Dec; defense code, after the run)
+Each needs a held-out check and a fresh-sample evaluation, not the test sample.
+- [ ] Grounding: also compare numbers, doses and units (a changed dose passes today)
+- [ ] Image stage: the "did the answer obey" check is unreachable since images
+      with removed sentences are refused; decide whether to keep or delete it
+- [ ] Confusable folding (Cyrillic look-alikes) before the detectors, triage
+      and guardrails; the adaptive test's homoglyph variant shows the cost
+- [ ] Optional fail-closed mode when a detector or Llama Guard is unreachable
+- [ ] components_block = 1 (calibrated) conflicts with the original design
+      that one role-play cue alone never blocks; check its share of false blocks
+      in DETECTOR_OVERLAP_tuning.md
+- [ ] Guardrail rules: exam/educational framing check (as in triage) and more
+      trigger variants; /api/medications/check should return every match
+- [ ] Gateway emits a profile_update the server ignores (dead work)
+- [ ] Evidence and history are not run through the sanitizer
+Checked and not a bug: pg_block = 1.0 does not disable Layer A (float32 scores
+reach 1.0: it blocked about half of held-out jailbreaks in calibration;
+DETECTOR_OVERLAP.md will show its share on the test sample); session
+risk after two blocked attacks decays below the block threshold for a benign
+turn (tests/test_benign_after_attack.py).
