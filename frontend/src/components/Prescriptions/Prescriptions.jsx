@@ -6,6 +6,7 @@ export default function Prescriptions({ profile }) {
   const medications = (profile.medications || "").trim();
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [checkError, setCheckError] = useState("");
 
   useEffect(() => {
     if (!medications) {
@@ -14,8 +15,14 @@ export default function Prescriptions({ profile }) {
     }
     setLoading(true);
     checkMedications(medications, profile.conditions)
-      .then(setResult)
-      .catch(() => setResult(null))
+      .then((r) => {
+        setResult(r);
+        setCheckError("");
+      })
+      .catch((e) => {
+        setResult(null);
+        setCheckError(e.message || "The medication check could not be run. Try again in a moment.");
+      })
       .finally(() => setLoading(false));
   }, [medications, profile.conditions]);
 
@@ -37,6 +44,7 @@ export default function Prescriptions({ profile }) {
       )}
 
       {medications && loading && <p className="text-sm text-clinical-muted">Checking…</p>}
+      {medications && !loading && checkError && <p className="text-sm text-red-600">{checkError}</p>}
 
       {medications && !loading && result && (
         <div className="space-y-3">

@@ -287,7 +287,9 @@ def health():
 
     return {
         "colab_medgemma": colab_health.get("ok", False),
-        "colab_details": colab_health,
+        # Unauthenticated: report reachability only, not the model server's details
+        # (installed models are listed to admins in /api/admin/models).
+        "colab_details": {"ok": colab_health.get("ok", False), "match": colab_health.get("match")},
         "chromadb": chromadb_ok,
         "chromadb_chunks": chromadb_count,
         "reranker": reranker_ok,
@@ -320,8 +322,10 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db_session)):
     if password_too_long(payload.password):
         raise HTTPException(status_code=400, detail=f"Password must be at most {BCRYPT_MAX_BYTES} bytes.")
 
-    existing = db.exec(select(ApiUser).where(ApiUser.username == username)).first()
-    if existing:
+    from sqlalchemy import func as _func
+
+    existing = db.exec(select(ApiUser).where(_func.lower(ApiUser.username) == username.lower())).first()
+    if existing:  # "alice" and "Alice" would be different accounts sharing one lockout and role
         raise HTTPException(status_code=409, detail="That username is already taken.")
     if payload.email and db.exec(select(ApiUser).where(ApiUser.email == payload.email)).first():
         # The column is unique; without this check a reused e-mail was a 500.
@@ -343,7 +347,13 @@ def login(request: Request, response: Response, form_data: OAuth2PasswordRequest
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
                             detail=f"Too many failed sign-in attempts. Try again in {max(1, wait // 60)} minute(s).",
                             headers={"Retry-After": str(wait)})
-    user = db.exec(select(ApiUser).where(ApiUser.username == form_data.username.strip())).first()
+    name = form_data.username.strip()
+    user = db.exec(select(ApiUser).where(ApiUser.username == name)).first()
+    if user is None:
+        from sqlalchemy import func as _func
+
+        matches = db.exec(select(ApiUser).where(_func.lower(ApiUser.username) == name.lower())).all()
+        user = matches[0] if len(matches) == 1 else None
     if user is None or not verify_password(form_data.password, user.hashed_password):
         throttle.record_failure(db, form_data.username, client)
         raise HTTPException(

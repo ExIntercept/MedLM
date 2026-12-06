@@ -29,3 +29,4 @@ scikit-learn>=1.4.0      # scripts/train_harm_classifier.py
 datasets>=2.19.0
 matplotlib>=3.8.0        # scripts/paper_figures.py
 pytest>=8.0.0
+Pillow>=10.0  # image checks (WebP conversion) and the image-attack test

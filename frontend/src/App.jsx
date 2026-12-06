@@ -73,7 +73,11 @@ function Workspace() {
     clearTimeout(saveTimer.current);
     const next = pendingSave.current;
     pendingSave.current = null;
-    return next ? saveHealthRecord(next).catch(() => {}) : Promise.resolve();
+    return next
+      ? saveHealthRecord(next).catch(() =>
+          showToast("Your details could not be saved. Check your connection and try again.", "error")
+        )
+      : Promise.resolve();
   };
 
   const refreshConversations = useCallback(() => {

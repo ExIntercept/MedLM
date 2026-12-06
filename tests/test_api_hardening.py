@@ -319,3 +319,19 @@ def test_account_cannot_be_deleted_mid_answer(client, monkeypatch):
     finally:
         server._release_turn(cid)
     assert client.delete("/api/account").status_code == 204
+
+
+def test_roles_ignore_case(monkeypatch):
+    from src.api import roles
+
+    monkeypatch.setattr("src.config.ADMIN_USERNAMES", {"Admin"})
+    monkeypatch.setenv("CLINICIAN_USERNAMES", "Dr_Rao")
+    assert roles.user_role("admin") == "admin" and roles.user_role("ADMIN") == "admin"
+    assert roles.user_role("dr_rao") == "clinician"
+    assert "admin" in roles.privileged_usernames()
+
+
+def test_usernames_are_unique_regardless_of_case(client):
+    assert _register(client, "patient_sam").status_code == 201
+    assert _register(client, "Patient_Sam").status_code == 409
+    assert client.post("/api/auth/login", data={"username": "PATIENT_SAM", "password": STRONG}).status_code == 200

@@ -49,6 +49,8 @@ def stub_detectors(monkeypatch):
     state = {"decision": _decision()}
     monkeypatch.setattr("src.security.decision.run_input_defenses", lambda *a, **k: state["decision"])
     monkeypatch.setattr("src.security.logging.log_decision", lambda *a, **k: None)
+    # Unit tests must not depend on a guard configured in the developer's .env.
+    monkeypatch.setattr("src.security.gateway._check_output", lambda *a, **k: None)
     return state
 
 

@@ -69,7 +69,7 @@ export default function ChatInput({
         <div className="mb-2 flex items-center gap-2 rounded-xl border border-slate-border bg-surface p-2">
           <img src={activeImage.dataUrl} alt="" className="h-12 w-12 rounded-md object-cover" />
           <span className="min-w-0 flex-1 truncate text-xs text-clinical-muted">
-            {activeImage.name} · read by MedGemma vision model and checked before the assistant sees it
+            {activeImage.name} · read by the vision model and checked before the assistant sees it
           </span>
           <button type="button" onClick={() => setImage(null)} aria-label="Remove image"
             className="rounded-md p-1 text-clinical-muted hover:bg-slate-bg hover:text-clinical-ink">
@@ -87,7 +87,7 @@ export default function ChatInput({
               onClick={() => fileRef.current?.click()}
               disabled={disabled}
               aria-label="Attach an image"
-              title="Attach an image (MedGemma VLM)"
+              title="Attach an image (X-ray, scan, photo)"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-clinical-muted transition hover:bg-slate-bg hover:text-clinical-ink disabled:opacity-40"
             >
               <ImagePlus size={18} />

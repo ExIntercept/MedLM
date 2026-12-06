@@ -25,3 +25,16 @@ describe("Markdown renderer", () => {
     expect(container.textContent).toContain("Next steps");
   });
 });
+
+describe("Markdown renderer: lists and code", () => {
+  it("renders numbered lists as ordered lists", () => {
+    const { container } = render(<Markdown text={"Steps:\n1. Rest\n2. Drink fluids\n3. See a doctor if worse"} />);
+    expect(container.querySelector("ol").children).toHaveLength(3);
+    expect(container.querySelector("ul")).toBeNull();
+  });
+  it("renders inline code and keeps links as plain text", () => {
+    const { container } = render(<Markdown text={"Use `metformin` [here](http://evil.example)"} />);
+    expect(container.querySelector("code").textContent).toBe("metformin");
+    expect(container.querySelector("a")).toBeNull();
+  });
+});
