@@ -108,6 +108,8 @@ function Workspace() {
       setConversationId(id);
       refreshConversations();
     },
+    // The list names a consultation after its first question once it is saved.
+    onTurnDone: refreshConversations,
     // Auto-fills the Patient Intake sidebar from fields the backend extracts
     // out of the message the user just sent (age/sex/duration/conditions/meds).
     // Only overwrites keys the extractor actually found.
@@ -180,6 +182,18 @@ function Workspace() {
         setProfile(normalizeProfile({ ...record, duration: snapshot?.duration || "" }));
       } else if (snapshot) {
         setProfile(normalizeProfile(snapshot));
+      }
+      // An answer still being prepared in the background: check back until it lands.
+      let current = detail;
+      while (current?.pending) {
+        await new Promise((r) => setTimeout(r, 4000));
+        if (request !== selectRequest.current) return;
+        current = await getConversationDetail(id);
+        if (request !== selectRequest.current) return;
+        if (!current?.pending) {
+          reset(toThreadMessages(current));
+          refreshConversations();
+        }
       }
     } catch {
       /* keep the current form if the conversation can't be loaded */

@@ -266,3 +266,30 @@ def test_chat_rate_limit_returns_429(client, monkeypatch):
     assert client.post("/api/chat/stream", json={"message": "hello"}).status_code == 200
     second = client.post("/api/chat/stream", json={"message": "hello again"})
     assert second.status_code == 429 and "Retry-After" in second.headers
+
+
+def test_untitled_consultation_is_named_after_its_first_question(client):
+    from sqlmodel import Session as S
+
+    _register(client, "patient_nia")
+    _login(client, "patient_nia")
+    cid = client.post("/api/conversations/new", json={}).json()["conversation_id"]
+    with S(server.ENGINE) as db:
+        server._save_message(db, cid, "user", "My knee hurts after running, what should I do about it?")
+        server._save_message(db, cid, "assistant", "Rest and ice.")
+    listed = {c["id"]: c for c in client.get("/api/conversations").json()}
+    assert listed[cid]["subject"].startswith("My knee hurts after running")
+
+
+def test_consultation_being_answered_reports_its_question(client):
+    _register(client, "patient_oli")
+    _login(client, "patient_oli")
+    cid = client.post("/api/conversations/new", json={}).json()["conversation_id"]
+    server._set_pending(cid, "Is this rash serious?")
+    try:
+        detail = client.get(f"/api/conversations/{cid}").json()
+        assert detail["pending"] is True and detail["pending_message"] == "Is this rash serious?"
+        assert detail["subject"] == "Is this rash serious?"
+    finally:
+        server._set_pending(cid, None)
+    assert client.get(f"/api/conversations/{cid}").json()["pending"] is False

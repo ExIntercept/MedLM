@@ -7,7 +7,7 @@ import { useToast } from "../context/ToastContext";
  * POST /api/chat/stream and renders retrieved sources + streamed tokens +
  * the post-generation audit as they arrive over SSE.
  */
-export function useChatStream({ conversationId, onConversationId, onProfileUpdate }) {
+export function useChatStream({ conversationId, onConversationId, onProfileUpdate, onTurnDone }) {
   const [messages, setMessages] = useState([]); // [{ role, content, sources?, audit?, triage? }]
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState(null);
@@ -96,6 +96,7 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
               } catch (e) {
                 console.warn("Skipping unparseable 'done' SSE payload:", data, e);
               }
+              onTurnDone?.();
             } else if (event === "error") {
               setError(data);
               showToast(data || "The clinical assistant ran into an error mid-response.", "error");
@@ -118,7 +119,7 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
         }
       }
     },
-    [conversationId, onConversationId, onProfileUpdate, showToast]
+    [conversationId, onConversationId, onProfileUpdate, onTurnDone, showToast]
   );
 
   const stop = useCallback(() => {

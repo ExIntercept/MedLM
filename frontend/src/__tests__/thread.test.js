@@ -20,3 +20,12 @@ describe("reopening a consultation", () => {
     expect(toThreadMessages(null)).toEqual([]);
   });
 });
+
+describe("a consultation still being answered", () => {
+  it("shows the question with a placeholder reply", () => {
+    const out = toThreadMessages({ messages: [], pending: true, pending_message: "Is my rash serious?" });
+    expect(out[0]).toEqual({ role: "user", content: "Is my rash serious?" });
+    expect(out[1].role).toBe("assistant");
+    expect(out[1].content).toMatch(/Still preparing/);
+  });
+});

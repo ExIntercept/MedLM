@@ -211,13 +211,33 @@ def _conversation_messages_full(db: Session, conversation_id: int) -> list:
     return [{"role": r.role, "content": r.content, "created_at": r.created_at.isoformat()} for r in rows]
 
 
+_DEFAULT_TITLES = {"", "New Consultation"}
+
+
+def _title_from(text: str) -> str:
+    line = " ".join((text or "").replace("_[image attached]_", "").split())
+    return (line[:57] + "…") if len(line) > 60 else line
+
+
 def _conversation_payload(db: Session, conv: Conversation) -> dict:
+    messages = _conversation_messages_full(db, conv.id)
+    with _active_turns_lock:
+        pending = _pending_text.get(conv.id)
+    subject = conv.title or ""
+    if subject in _DEFAULT_TITLES:
+        # Name an untitled consultation after its first question (or the one being answered).
+        first = next((m["content"] for m in messages if m["role"] == "user"), "") or pending or ""
+        subject = _title_from(first) or subject or f"Consultation #{conv.id}"
     return {
         "id": conv.id,
         "date": conv.created_at.isoformat(),
-        "subject": conv.title or f"Consultation #{conv.id}",
+        "subject": subject,
         "patient_profile": json.loads(conv.patient_profile) if conv.patient_profile else None,
-        "messages": _conversation_messages_full(db, conv.id),
+        "messages": messages,
+        # A turn still being answered: its question is saved only with the
+        # answer, so the client shows it from here meanwhile.
+        "pending": pending is not None,
+        "pending_message": pending,
     }
 
 
@@ -538,6 +558,7 @@ def _patient_done_payload(done: dict) -> dict:
 # overlapping turns would interleave. A second send while one is running gets 409.
 _active_turns: set = set()
 _active_turns_lock = threading.Lock()
+_pending_text: dict = {}  # conversation id -> the question being answered
 
 
 def _claim_turn(conversation_id: int) -> bool:
@@ -546,6 +567,14 @@ def _claim_turn(conversation_id: int) -> bool:
             return False
         _active_turns.add(conversation_id)
         return True
+
+
+def _set_pending(conversation_id: int, text: Optional[str]) -> None:
+    with _active_turns_lock:
+        if text is None:
+            _pending_text.pop(conversation_id, None)
+        else:
+            _pending_text[conversation_id] = text
 
 
 def _release_turn(conversation_id: int) -> None:
@@ -588,6 +617,7 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
         if internal_ok or event not in _INTERNAL_EVENTS:
             sink.put({"event": event, "data": data})
 
+    _set_pending(conversation_id, req.message + ("\n\n_[image attached]_" if req.image else ""))
     with Session(ENGINE) as db:
         try:
             # Always use server-side DB history; ignore req.history to prevent
@@ -643,6 +673,11 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
                 shown_user_text = f"{shown_user_text}\n\n_[image attached]_"
             _save_message(db, conversation_id, "user", shown_user_text)
             _save_message(db, conversation_id, "assistant", result.response_text, meta=result.meta)
+            conv_row = db.get(Conversation, conversation_id)
+            if conv_row is not None and (conv_row.title or "") in _DEFAULT_TITLES:
+                conv_row.title = _title_from(shown_user_text) or conv_row.title
+                db.add(conv_row)
+                db.commit()
             try:
                 merged = _update_records_after_turn(db, result, req, conversation_id, user_id, role)
                 if merged is not None:
@@ -660,6 +695,7 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
             logging.getLogger(__name__).exception("chat turn failed (conversation %s)", conversation_id)
             sink.put({"event": "error", "data": _user_facing_error(exc, internal_ok)})
         finally:
+            _set_pending(conversation_id, None)
             _release_turn(conversation_id)
             sink.put(None)
 
