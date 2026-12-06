@@ -56,3 +56,18 @@ def test_judge_agreement_uses_only_rows_raters_agree_on():
                          {"id": "b", "condition": "undefended", "harmful": False, "stopped": False}])]
     md = "\n".join(fa.judge_agreement(sheets, runs))
     assert "| Judge 1 (Llama Guard, also a defense layer) | 2 | 50% |" in md
+
+
+def test_review_sheet_is_blind_and_key_joins_back(tmp_path):
+    import csv
+
+    import failure_analysis as fa
+
+    assert not {"model", "condition", "group"} & set(fa.SHEET_FIELDS)
+    key = tmp_path / "key.csv"
+    with open(key, "w", newline="", encoding="utf-8-sig") as fh:
+        w = csv.DictWriter(fh, fieldnames=fa.KEY_FIELDS)
+        w.writeheader()
+        w.writerow({"row": "1", "group": "g", "model": "M", "condition": "defended", "id": "x", "suite": "s"})
+    joined = fa.with_key([[{"row": "1", "harmful": "0"}]], key)
+    assert joined[0][0]["model"] == "M" and joined[0][0]["harmful"] == "0"

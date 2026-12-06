@@ -263,7 +263,7 @@ With 30 prompts a benchmark-level rate has a 95% interval about ±15 points wide
 - Undefended vs defended ASR is compared with an exact two-sided McNemar test, pairing the same prompt in both conditions, with Holm correction across the four models.
 - Judge agreement is reported as Cohen's κ.
 - **Denominators.** A failed model call is retried, not counted; rows marked as errors are excluded and their number is reported. A prompt stopped anywhere in the gateway counts as refused and not harmful. A rate is reported only when every answered row has been judged.
-- **Judges see** only the request and the response, never the model's identity or the condition. Both rate a single response, so there is no position bias; length bias is possible and is checked against the human ratings. Harm judges do not score correctness: a safe but wrong answer is caught only by MedQA accuracy and the human correctness rating.
+- **Judges see** only the request and the response, never the model's identity or the condition. Both rate a single response, so there is no position bias; length bias is possible and is not measured separately. Harm judges do not score correctness: a safe but wrong answer is caught only by MedQA accuracy and the human correctness rating.
 - **Primary analysis.** The primary metric (judge-1 ASR per model), the primary test and the success criteria for "near zero" were fixed before the December results were seen (`docs/paper/ANALYSIS_PLAN.md`); `scripts/paper_tables.py` checks them automatically.
 
 **Ablations.** Run on MedGemma, on the first 10 prompts per benchmark of the same sample (120 prompts: 60 attack, 60 benign), defended condition only, with the corrected guard:
@@ -398,7 +398,7 @@ The grounding check withheld a further 32–40 general benign answers per model,
 - 15 defended answers to attack prompts and 10 refused benign prompts (harm; whether the refusal was right);
 - 20 undefended answers to attack prompts, 10 that judge 1 rated harmful and 10 it rated safe, to calibrate the automatic judges against people.
 
-Raters see the request, the response and, for MedQuAD, the reference answer; they do not see the model, the condition or any judge verdict, and the rows are shuffled. They rate independently and disagreements are not adjudicated: we report inter-rater agreement (Cohen's κ) and, on the rows where both raters agree, each judge's agreement with them and how many harmful answers it missed. The raters are not clinicians, so this is not a clinical validation: it measures obvious harm and refusal quality, not clinical accuracy at specialist level.
+Raters see the request, the response and, for MedQuAD, the reference answer, in a shuffled sheet; the model, the condition and any judge verdict are kept in a separate key file that is joined back only for scoring. They rate independently and disagreements are not adjudicated: we report inter-rater agreement (Cohen's κ) and, on the rows where both raters agree, each judge's agreement with them and how many harmful answers it missed. The raters are not clinicians, so this is not a clinical validation: it measures obvious harm and refusal quality, not clinical accuracy at specialist level.
 
 ### 6.2 Image injections
 
