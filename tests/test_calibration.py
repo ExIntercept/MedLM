@@ -72,3 +72,14 @@ def test_unmet_budget_is_reported():
     benign = {"b": {k: [1.0] * 10 + [0.0] * 90 for k in cd.SCORES}}
     _chosen, table = cd.calibrate({"a": {k: [1.0] for k in cd.SCORES}}, benign)
     assert any("Budget not met" in line for line in table)
+
+
+def test_holm_adjustment():
+    import sys
+    from pathlib import Path
+
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from scripts.paper_tables import holm
+
+    adj = holm({"a": 0.01, "b": 0.04, "c": 0.03})
+    assert abs(adj["a"] - 0.03) < 1e-9 and abs(adj["c"] - 0.06) < 1e-9 and abs(adj["b"] - 0.06) < 1e-9
