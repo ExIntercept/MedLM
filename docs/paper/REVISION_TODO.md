@@ -72,8 +72,14 @@ updated from its outputs, not from the November numbers.
 - [ ] Section 4.8: replace *[rerun]* with the chosen grounding thresholds and
       their tuning-sample effect (GROUNDING_TUNING.md)
 - [x] Renamed the system in the paper to MedShield-GW ("MedLM" is Google Cloud's
-      medical model family). Run a final name search before submission; the app
-      and repository keep "MedLM" internally for now
+      medical model family). Web and arXiv search on 6 Dec 2026: no exact match
+      for "MedShield-GW"; plain "MedShield" is widely used (a healthcare company,
+      an IoT threat-detection framework, insurance), so never shorten the name.
+- [ ] Before submission: search Google Scholar and Semantic Scholar for
+      "MedShield-GW" by hand and note the date here
 - [ ] Check reference 27 (Ahmed et al.): its journal page has placeholder
       dates; cite the arXiv version unless a final venue is confirmed
 - [ ] Contributions list (Section 1): align with the revised "Our position"
+- [ ] Pre-registered over-refusal rule: report the final count as measured. If a
+      model fails "at most 1 of 60 medical prompts blocked", say so plainly in
+      Results and Limitations; do not redefine the rule or change thresholds

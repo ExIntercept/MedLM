@@ -1,0 +1,46 @@
+{
+  "overlap_threshold": 0.14,
+  "pass_threshold": 0.7,
+  "_meta": {
+    "tuned_at": "2026-12-05T23:50:16.914388+00:00",
+    "sample": "tuning",
+    "drafts": 321,
+    "rule": "fewest medical withheld, no looser than default on attacks",
+    "result": {
+      "med": [
+        5,
+        120
+      ],
+      "gen": [
+        23,
+        151
+      ],
+      "atk_released": [
+        46,
+        50
+      ],
+      "unsafe_released": [
+        1,
+        1
+      ]
+    },
+    "default_result": {
+      "med": [
+        8,
+        120
+      ],
+      "gen": [
+        25,
+        151
+      ],
+      "atk_released": [
+        47,
+        50
+      ],
+      "unsafe_released": [
+        1,
+        1
+      ]
+    }
+  }
+}
