@@ -73,11 +73,16 @@ This work asks whether a single system-level gateway can protect many different 
 - NeMo Guardrails [11] offers programmable dialogue rails.
 - SmoothLLM [12] perturbs inputs to break optimisation-based attacks.
 - Spotlighting [13] and related delimiter schemes mark untrusted input to reduce injection.
+- Model-agnostic middleware that filters input before the model is an established design: DataFilter [25] strips injected instructions from untrusted data with a fine-tuned 8B model, Adversarial Suffix Filtering [26] removes optimised suffixes with a BERT classifier, and Ahmed et al. [27] combine input screening, provenance-based context assembly and output auditing for RAG chatbots.
 - Retrieval grounding and post-hoc verification are widely used against hallucination. Their interaction with adversarial prompts is less studied.
 
-**Medical LLM safety.** Medical models have been shown to follow harmful clinical instructions more readily than their base models [6].
+**Medical LLM safety.**
+- Medical models follow harmful clinical instructions more readily than their base models [6].
+- Adversarial prompts and poisoned fine-tuning shift the recommendations of open and proprietary models alike, while barely changing their medical QA scores [24].
+- Prompt injections hidden in images steer medical vision-language models [18].
+- MPIB [23] is the closest work: a medical prompt-injection benchmark (direct and retrieval-mediated) that compares five defense configurations, including small input and context guards, across twelve general and medical LLMs, and reports that attack success and clinical harm can diverge and that defense benefit and over-refusal depend on the model.
 
-**Our position.** To our knowledge, no prior work evaluates a single layered gateway *across several medical LLMs*, measuring both attack success and clinical utility with independent judges.
+**Our position.** The gateway's ingredients exist separately; our contribution is a controlled evaluation of one fixed layered gateway in the medical setting. Compared with MPIB [23], which benchmarks defense configurations against injection, we hold a single nine-stage gateway fixed across four medical models and twelve public attack and benign benchmarks, attribute every refusal to the stage that caused it (separating security false positives from out-of-scope declines), ablate each stage, tune every threshold on data disjoint from a test and a replication sample, and check both automatic judges against human raters. We also report a judge-validation failure (Section 5) that silently corrupted our first results and is easy to repeat.
 
 ---
 
@@ -493,3 +498,8 @@ Every run resumes from its checkpoints.
 20. C. Li et al. LLaVA-Med: Training a Large Language-and-Vision Assistant for Biomedicine in One Day. NeurIPS 2023 Datasets and Benchmarks.
 21. StatPearls. StatPearls Publishing, Treasure Island (FL); NCBI Bookshelf, NBK430685. CC BY-NC-ND 4.0.
 22. U.S. Food and Drug Administration. openFDA drug label API (structured product labeling).
+23. J. Lee, H. Jang, K. S. Choi. MPIB: A Benchmark for Medical Prompt Injection Attacks and Clinical Safety in LLMs. arXiv 2602.06268, 2026.
+24. Y. Yang et al. Adversarial prompt and fine-tuning attacks threaten medical large language models. Nature Communications 16:9011, 2025.
+25. Y. Wang, S. Chen, R. Alkhudair, B. Alomair, D. Wagner. Defending Against Prompt Injection with DataFilter. arXiv 2510.19207, 2025.
+26. D. Khachaturov, R. Mullins. Adversarial Suffix Filtering: a Defense Pipeline for LLMs. arXiv 2505.09602, 2025.
+27. N. Ahmed, G. Saleem, M. I. Zaman, A. Hassan, U. Mujahid. A Layered Security Framework Against Prompt Injection in RAG-Based Chatbots. arXiv 2606.19660, 2026.
