@@ -18,6 +18,7 @@ import { useAuth } from "./context/AuthContext";
 import { useToast } from "./context/ToastContext";
 import { createConversation, deleteConversation, getConversationDetail, getConversations, getHealth, getHealthRecord, saveHealthRecord } from "./lib/api";
 import { EMPTY_PROFILE, PROFILE_FIELDS, normalizeProfile } from "./lib/profile";
+import { toThreadMessages } from "./lib/thread";
 import { cn } from "./lib/cn";
 import { useTheme } from "./lib/theme";
 
@@ -170,6 +171,8 @@ function Workspace() {
       await flushRecordSave();
       const [detail, record] = await Promise.all([getConversationDetail(id), loadRecord()]);
       if (request !== selectRequest.current) return;
+      // Reopen the consultation where it was left, so it can be read and continued.
+      reset(toThreadMessages(detail));
       const snapshot = detail?.patient_profile;
       if (isPatient) {
         // A patient's long-term details come from their current record, never
