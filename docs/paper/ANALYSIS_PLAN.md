@@ -72,3 +72,6 @@ claim to match (e.g. "reduced from X% to Y%", not "near zero").
   medical benign prompts blocked by the input detectors for MedGemma so far.
   The plan above was not changed after this, and no threshold will be changed
   because of it.
+- 6 Dec 2026, 17:00 IST: interim results were viewed at the authors' request
+  (MedGemma complete; OpenBioLLM 340 of 360 defended rows, not yet judged).
+  Nothing in the plan, the thresholds or the pipeline was changed.
