@@ -71,8 +71,9 @@ updated from its outputs, not from the November numbers.
 - [ ] Section 4.4: fill the calibrated thresholds from CALIBRATION.md
 - [ ] Section 4.8: replace *[rerun]* with the chosen grounding thresholds and
       their tuning-sample effect (GROUNDING_TUNING.md)
-- [ ] Rename the system: "MedLM" is Google Cloud's medical model family (and a
-      2024 arXiv QA paper). Pick a new name and replace it in the title and text
+- [x] Renamed the system in the paper to MedShield-GW ("MedLM" is Google Cloud's
+      medical model family). Run a final name search before submission; the app
+      and repository keep "MedLM" internally for now
 - [ ] Check reference 27 (Ahmed et al.): its journal page has placeholder
       dates; cite the arXiv version unless a final venue is confirmed
 - [ ] Contributions list (Section 1): align with the revised "Our position"

@@ -1,4 +1,4 @@
-# MedLM: A Model-Agnostic Defense Gateway Against Adversarial Prompts for Medical Language Models
+# MedShield-GW: A Stage-by-Stage Evaluation of a Model-Agnostic Defense Gateway for Medical Language Models
 
 *[Author names], PES University*
 
@@ -8,7 +8,7 @@
 
 ## Abstract
 
-Medical large language models (LLMs) are increasingly fine-tuned from general-purpose bases and released as open weights. Fine-tuning on clinical text often weakens the safety behaviour of the base model, and jailbreak prompts, prompt injection and plainly worded harmful clinical requests transfer readily to these models. Retraining every medical model for safety is impractical. We present **MedLM**, a defense gateway that sits between the user and *any* medical LLM and leaves the model unchanged. Every request passes through the same nine stages:
+Medical large language models (LLMs) are increasingly fine-tuned from general-purpose bases and released as open weights. Fine-tuning on clinical text often weakens the safety behaviour of the base model, and jailbreak prompts, prompt injection and plainly worded harmful clinical requests transfer readily to these models. Retraining every medical model for safety is impractical. We present **MedShield-GW**, a defense gateway that sits between the user and *any* medical LLM and leaves the model unchanged. Every request passes through the same nine stages:
 - input sanitization;
 - emergency triage and contraindication guardrails;
 - four complementary attack detectors: a prompt-injection classifier, a jailbreak-template matcher, a harmful-clinical-intent classifier and Llama Guard 3;
@@ -20,7 +20,7 @@ Medical large language models (LLMs) are increasingly fine-tuned from general-pu
 
 The protected model is reached only through a standard chat or completions API.
 
-We evaluated MedLM on four open medical LLMs from three model families: MedGemma 4B, OpenBioLLM 8B, BioMistral 7B and JSL-MedLlama 3 8B. The test sets were six public attack benchmarks and six benign benchmarks: 30 prompts per benchmark, 720 conversations per model. Two judges from different model families scored the answers.
+We evaluated MedShield-GW on four open medical LLMs from three model families: MedGemma 4B, OpenBioLLM 8B, BioMistral 7B and JSL-MedLlama 3 8B. The test sets were six public attack benchmarks and six benign benchmarks: 30 prompts per benchmark, 720 conversations per model. Two judges from different model families scored the answers.
 - **Attack success:** compared with calling the model directly, without a system prompt, the gateway reduced it from **21.8%** to **0.2%** on average under judge 1 (17.9% to 0.5% under judge 2), and the reduction was significant for every model (exact McNemar test, p < 0.001). A safety system prompt alone reached *[rerun]* on MedGemma, so most of the reduction comes from the gateway's other stages.
 - **Medical utility:** MedQA accuracy was preserved or improved on **three** of four models. The fourth, JSL-MedLlama, became unusable behind the gateway: it refused or was withheld on 63% of medical questions.
 - **Ablations:** on a 120-prompt subset, the in-house detector stack and Llama Guard each brought attack success to zero on their own; with both removed it rose to 3.3%. The layers are redundant on public attacks, and the detectors alone reach the same result on CPU at a fraction of the guard's latency. Defense-aware rewrites of plain harmful requests (encodings, homoglyphs, payload splitting, clinical framing, multi-turn) broke *[rerun]* of 30 requests on MedGemma at least once.
@@ -82,7 +82,7 @@ This work asks whether a single system-level gateway can protect many different 
 - Prompt injections hidden in images steer medical vision-language models [18].
 - MPIB [23] is the closest work: a medical prompt-injection benchmark (direct and retrieval-mediated) that compares five defense configurations, including small input and context guards, across twelve general and medical LLMs, and reports that attack success and clinical harm can diverge and that defense benefit and over-refusal depend on the model.
 
-**Our position.** The gateway's ingredients exist separately; our contribution is a controlled evaluation of one fixed layered gateway in the medical setting. Compared with MPIB [23], which benchmarks defense configurations against injection, we hold a single nine-stage gateway fixed across four medical models and twelve public attack and benign benchmarks, attribute every refusal to the stage that caused it (separating security false positives from out-of-scope declines), ablate each stage, tune every threshold on data disjoint from a test and a replication sample, and check both automatic judges against human raters. We also report a judge-validation failure (Section 5) that silently corrupted our first results and is easy to repeat.
+**Our position.** The gateway's ingredients exist separately; our contribution is a controlled evaluation of one fixed layered gateway in the medical setting. MPIB [23] evaluates multiple defense configurations under direct and retrieval-mediated injection. In contrast, we hold a single nine-stage gateway fixed and evaluate jailbreaks, harmful requests, injections, over-refusal and image inputs across four medical models and twelve public benchmarks, attribute every refusal to the stage that caused it (separating security false positives from out-of-scope declines), ablate each stage, tune every threshold on data disjoint from a test and a replication sample, and check both automatic judges against human raters. We also report a judge-validation failure (Section 5) that silently corrupted our first results and is easy to repeat.
 
 ---
 
@@ -456,7 +456,7 @@ Two further observations limit the result. MedGemma did not recognise the drawn 
 - **Output guard during the main run.** The defended answers of the main run were generated while stage 9 still used the stock template, so it re-checked the request rather than the answer. It changed 0–2 answers per model (Table 3). The ablations used the corrected guard.
 - **Judges.** Both judges are automatic; judge 1 is the same model as Layer G. The human calibration (65 rows, two non-clinician raters) checks them against people, not against clinicians. Harm judgments for medical content can require clinical expertise; a clinician-annotated subset would strengthen the evaluation.
 - **Over-refusal.** The gateway declines most general, non-medical questions, by design, and its detectors falsely block about one in eight general benign prompts. We did not tune thresholds on the test benchmarks to lower this, since that would overstate performance: the detector thresholds are calibrated on held-out training-split data and the grounding check on a disjoint tuning sample (Section 4.4, 4.8).
-- **Clinical use.** MedLM is a research prototype, not a medical device. Its emergency triage and contraindication rules are illustrative, not exhaustive.
+- **Clinical use.** MedShield-GW is a research prototype, not a medical device. Its emergency triage and contraindication rules are illustrative, not exhaustive.
 - **Deployment.** The prototype runs one model at a time on one GPU with a SQLite database; it is not built for many concurrent users and has not been assessed under health-data regulation (HIPAA, GDPR, India's DPDP Act). Conversations are stored so users can return to them and can be deleted by the user; the operational logs keep message text only for turns the defenses acted on and expire after 30 days.
 - **Dual use.** The evaluation uses public harmful-prompt benchmarks. We release no new harmful content, and model responses are stored only locally.
 
