@@ -121,3 +121,15 @@ Backward schedule:
 - by 31 Jan: internal review by a teammate or supervisor; fix
 - by 10 Feb: anonymised version, final reference and name checks
 - 24 Feb: submit
+
+## Defense-side issues to look at after the run (not changed during it)
+- [ ] Medical questions blocked by the input detectors: run
+      `scripts/detector_overlap.py --sample tuning` (held-out) to see which
+      detector is responsible before deciding anything
+- [ ] Answer quality: "How much water should an adult drink?" opened with
+      calorie intake; check retrieval for plain-language questions once the
+      app's dense index (chroma_db_app) is built
+- [ ] Stop button: the app now says the answer is still being prepared, but the
+      server keeps generating; true cancellation would need a check inside the
+      gateway's generation loop
+- [ ] Prescriptions tab: a failed check shows nothing instead of an error
