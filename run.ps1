@@ -26,7 +26,18 @@ if (-not $cached) { Write-Host "First run: downloading the retrieval and detecto
 if (-not (Test-Path "frontend\dist\index.html")) {
     if (Get-Command npm -ErrorAction SilentlyContinue) {
         Write-Host "Building the web app (first run)..."
-        Push-Location frontend; npm ci; npm run build; Pop-Location
+        Push-Location frontend
+        try {
+            # $ErrorActionPreference does not stop on a native command's exit code; check it.
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw "npm ci failed (exit $LASTEXITCODE)" }
+            npm run build
+            if ($LASTEXITCODE -ne 0) { throw "npm run build failed (exit $LASTEXITCODE)" }
+        } catch {
+            Write-Warning "$_. The API will start, but the web app will not be served until 'npm ci' and 'npm run build' succeed in frontend/."
+        } finally {
+            Pop-Location
+        }
     } else {
         Write-Warning "frontend/dist is missing and npm is not installed: install Node.js, then run 'npm ci' and 'npm run build' in frontend/."
     }

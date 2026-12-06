@@ -34,7 +34,7 @@ fi
 if [ ! -f frontend/dist/index.html ]; then
   if command -v npm >/dev/null 2>&1; then
     echo "Building the web app (first run)..."
-    (cd frontend && npm ci && npm run build)
+    (cd frontend && npm ci && npm run build) || echo "WARNING: building the web app failed; the API will start, but run 'npm ci' and 'npm run build' in frontend/ to get the web app." >&2
   else
     echo "WARNING: frontend/dist is missing and npm is not installed: install Node.js, then run 'npm ci' and 'npm run build' in frontend/." >&2
   fi
