@@ -7,6 +7,15 @@ import { useToast } from "../context/ToastContext";
  * POST /api/chat/stream and renders retrieved sources + streamed tokens +
  * the post-generation audit as they arrive over SSE.
  */
+export const STOPPED_NOTE =
+  "_You stopped waiting for this answer. It is still being prepared and will be saved to this consultation._";
+
+/** Text for the reply bubble when a turn could not be completed. */
+export function failureNote(message, accepted) {
+  const reason = message || "Something went wrong.";
+  return accepted ? `_${reason}_` : `_This message was not sent: ${reason}_`;
+}
+
 export function useChatStream({ conversationId, onConversationId, onProfileUpdate, onTurnDone }) {
   const [messages, setMessages] = useState([]); // [{ role, content, sources?, audit?, triage? }]
   const [isStreaming, setIsStreaming] = useState(false);
@@ -29,6 +38,17 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
       const controller = new AbortController();
       abortRef.current = controller;
 
+      let accepted = false; // the server took the turn (sent the "conversation" event)
+      const fillIfEmpty = (text) => {
+        setMessages((prev) => {
+          const next = [...prev];
+          const idx = next.length - 1;
+          if (idx >= 0 && next[idx].role === "assistant" && !next[idx].content) {
+            next[idx] = { ...next[idx], content: text };
+          }
+          return next;
+        });
+      };
       const patchAssistant = (patch) => {
         setMessages((prev) => {
           const next = [...prev];
@@ -52,6 +72,7 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
             // conversation now on screen.
             if (controller.signal.aborted) return;
             if (event === "conversation") {
+              accepted = true;
               onConversationId?.(Number(data));
             } else if (event === "sources") {
               try {
@@ -99,6 +120,7 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
               onTurnDone?.();
             } else if (event === "error") {
               setError(data);
+              fillIfEmpty(failureNote(data, true));
               showToast(data || "The clinical assistant ran into an error mid-response.", "error");
             }
           },
@@ -109,6 +131,7 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
           const msg = err.message || "Connection to the clinical API failed.";
           setError(msg);
           showToast(msg, "error");
+          fillIfEmpty(failureNote(msg, accepted));
         }
       } finally {
         // Only the latest stream owns the streaming flag; an older, aborted
@@ -123,6 +146,17 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
   );
 
   const stop = useCallback(() => {
+    if (abortRef.current) {
+      // The server finishes the turn anyway; say so instead of leaving an empty bubble.
+      setMessages((prev) => {
+        const next = [...prev];
+        const idx = next.length - 1;
+        if (idx >= 0 && next[idx].role === "assistant" && !next[idx].content) {
+          next[idx] = { ...next[idx], content: STOPPED_NOTE };
+        }
+        return next;
+      });
+    }
     abortRef.current?.abort();
     abortRef.current = null;
     setIsStreaming(false);

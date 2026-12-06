@@ -29,3 +29,17 @@ describe("a consultation still being answered", () => {
     expect(out[1].content).toMatch(/Still preparing/);
   });
 });
+
+import { STOPPED_NOTE, failureNote } from "../hooks/useChatStream";
+
+describe("reply bubble when a turn fails", () => {
+  it("says the message was not sent when the server refused it", () => {
+    expect(failureNote("A reply is still being written for this consultation.", false)).toMatch(/^_This message was not sent: A reply/);
+  });
+  it("shows the server's error when the turn failed after starting", () => {
+    expect(failureNote("The medical model is not reachable.", true)).toBe("_The medical model is not reachable._");
+  });
+  it("explains what stopping does", () => {
+    expect(STOPPED_NOTE).toMatch(/still being prepared/);
+  });
+});

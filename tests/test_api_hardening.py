@@ -293,3 +293,29 @@ def test_consultation_being_answered_reports_its_question(client):
     finally:
         server._set_pending(cid, None)
     assert client.get(f"/api/conversations/{cid}").json()["pending"] is False
+
+
+def test_reused_email_is_a_clear_409_not_a_500(client):
+    first = client.post("/api/auth/register", json={"username": "patient_pia", "password": STRONG, "email": "pia@example.com"})
+    assert first.status_code == 201
+    again = client.post("/api/auth/register", json={"username": "patient_pia2", "password": STRONG, "email": "pia@example.com"})
+    assert again.status_code == 409 and "e-mail" in again.json()["detail"]
+
+
+def test_empty_message_is_rejected(client):
+    _register(client, "patient_quin")
+    _login(client, "patient_quin")
+    assert client.post("/api/chat/stream", json={"message": "   "}).status_code == 400
+
+
+def test_account_cannot_be_deleted_mid_answer(client, monkeypatch):
+    monkeypatch.setattr(server, "_active_turns", set())  # other tests' stubbed turns are never released
+    _register(client, "patient_ray")
+    _login(client, "patient_ray")
+    cid = client.post("/api/conversations/new", json={}).json()["conversation_id"]
+    assert server._claim_turn(cid)
+    try:
+        assert client.delete("/api/account").status_code == 409
+    finally:
+        server._release_turn(cid)
+    assert client.delete("/api/account").status_code == 204

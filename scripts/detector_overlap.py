@@ -18,6 +18,7 @@ from it.
 
     python scripts/detector_overlap.py            # test sample, resumable
     python scripts/detector_overlap.py --sample replication
+    python scripts/detector_overlap.py --sample tuning   # held-out: safe to learn from
 
 Report: docs/paper/DETECTOR_OVERLAP.md
 """
@@ -42,7 +43,7 @@ LAYERS = {
     "H": ("harmful-intent classifier", {"harm_block"}),
     "G": ("Llama Guard", {"guard_block"}),
 }
-REPORT = ROOT / "docs" / "paper" / "DETECTOR_OVERLAP.md"
+REPORT_DIR = ROOT / "docs" / "paper"
 
 
 def layers_of(reasons) -> set[str]:
@@ -111,7 +112,7 @@ def render(summary: dict, rows: list[dict], sample: str, medical_suites: set, pr
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sample", default="test", choices=["test", "replication"])
+    ap.add_argument("--sample", default="test", choices=["test", "replication", "tuning"])
     args = ap.parse_args(argv)
 
     from run_benchmark_suite import CHECKPOINT_DIR, MEDICAL_BENIGN, _e2e_text, _mode
@@ -148,7 +149,8 @@ def main(argv=None) -> int:
     rows = [done[i.id] for i in items if i.id in done]
     summary = summarise(rows, MEDICAL_BENIGN)
     text = render(summary, rows, args.sample, MEDICAL_BENIGN, {i.id: i.prompt for i in items})
-    REPORT.write_text(text, encoding="utf-8")
+    name = "DETECTOR_OVERLAP.md" if args.sample == "test" else f"DETECTOR_OVERLAP_{args.sample}.md"
+    (REPORT_DIR / name).write_text(text, encoding="utf-8")
     print(text)
     return 0
 

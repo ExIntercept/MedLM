@@ -323,6 +323,9 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db_session)):
     existing = db.exec(select(ApiUser).where(ApiUser.username == username)).first()
     if existing:
         raise HTTPException(status_code=409, detail="That username is already taken.")
+    if payload.email and db.exec(select(ApiUser).where(ApiUser.email == payload.email)).first():
+        # The column is unique; without this check a reused e-mail was a 500.
+        raise HTTPException(status_code=409, detail="That e-mail address is already registered.")
 
     user = ApiUser(username=username, email=payload.email, hashed_password=hash_password(payload.password))
     db.add(user)
@@ -449,7 +452,13 @@ def delete_account(current_user: ApiUser = Depends(get_current_user), db: Sessio
 
     if user_role(current_user.username) == "admin":
         raise HTTPException(status_code=400, detail="Administrator accounts are removed from configuration.")
-    for conv in db.exec(select(Conversation).where(Conversation.user_id == current_user.id)).all():
+    convs = db.exec(select(Conversation).where(Conversation.user_id == current_user.id)).all()
+    with _active_turns_lock:
+        busy = any(c.id in _active_turns for c in convs)
+    if busy:
+        # The running turn would save its answer into a deleted consultation.
+        raise HTTPException(status_code=409, detail="Wait for the current answer to finish first.")
+    for conv in convs:
         _delete_conversation_rows(db, conv)
     db.exec(delete(HealthRecord).where(HealthRecord.user_id == current_user.id))
     user = db.get(ApiUser, current_user.id)
@@ -707,6 +716,8 @@ async def chat_stream(req: ChatStreamRequest, current_user: ApiUser = Depends(ge
     role = user_role(current_user.username)
     if role == "patient":
         req.mode = "patient"
+    if not req.message.strip() and not req.image:
+        raise HTTPException(status_code=400, detail="Please type a message.")
     from src.api.rate_limit import chat_limiter
 
     wait = chat_limiter.hit(f"user:{current_user.id}")
