@@ -83,3 +83,41 @@ updated from its outputs, not from the November numbers.
 - [ ] Pre-registered over-refusal rule: report the final count as measured. If a
       model fails "at most 1 of 60 medical prompts blocked", say so plainly in
       Results and Limitations; do not redefine the rule or change thresholds
+
+## Venue: Clinical NLP 2027 workshop (at NAACL 2027, San Francisco)
+
+Confirmed (workshop site, checked 6 Dec 2026): submission Wed 24 Feb 2027 AoE
+via OpenReview; notification 1 Apr; camera-ready 16 Apr; pre-recorded video
+14 May; workshop June 2027. Archival (ACL Anthology). Anonymous review under
+NAACL policy. arXiv preprints allowed at any time. Format: "NAACL 2027 paper
+submission guidelines", not yet published.
+
+To confirm once the NAACL 2027 guidelines are out (ACL convention so far:
+long 8 / short 4 pages, references and the required Limitations section not
+counted, appendices after the references, ACL LaTeX template):
+- [ ] page limit and what is excluded
+- [ ] template and fonts
+- [ ] anonymisation (no repo links, author names or "MedLM" app name in the
+      review version; use an anonymised code link)
+- [ ] dual-submission policy (do not also submit to CHIL)
+- [ ] appendix and supplementary rules
+- [ ] Responsible NLP checklist / ethics statement requirements
+- [ ] in-person vs virtual presentation
+- [ ] every author has an OpenReview profile (institutional e-mail avoids
+      moderation delays)
+
+Shape for this venue:
+- Lead with the clinical NLP problem; one fixed gateway, four models, twelve
+  benchmarks, stage-attributed refusals, attack success and over-refusal
+- Judge-format canary as a highlighted subsection in Results
+- Image pilot after the main results, labelled preliminary (or appendix)
+- Figures: pipeline, stage attribution; tables: attack success, over-refusal,
+  ablations
+
+Backward schedule:
+- by 10 Dec: run finished, numbers frozen, pre-registered checks applied
+- by 17 Dec: blind human review done (two raters), scored
+- by 10 Jan: full draft in the ACL template within the page limit
+- by 31 Jan: internal review by a teammate or supervisor; fix
+- by 10 Feb: anonymised version, final reference and name checks
+- 24 Feb: submit
