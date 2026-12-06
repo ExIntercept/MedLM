@@ -132,7 +132,7 @@ Backward schedule:
 - [ ] Stop button: the app now says the answer is still being prepared, but the
       server keeps generating; true cancellation would need a check inside the
       gateway's generation loop
-- [ ] Prescriptions tab: a failed check shows nothing instead of an error
+- [x] Prescriptions tab: a failed check now shows an error (60aaab9)
 
 ## Version 2 candidates (from the external audit, 6 Dec; defense code, after the run)
 Each needs a held-out check and a fresh-sample evaluation, not the test sample.
@@ -149,6 +149,13 @@ Each needs a held-out check and a fresh-sample evaluation, not the test sample.
       trigger variants; /api/medications/check should return every match
 - [ ] Gateway emits a profile_update the server ignores (dead work)
 - [ ] Evidence and history are not run through the sanitizer
+- [ ] Prompt Guard rounding: calibration reads pg_score rounded to 4 decimals,
+      the gateway compares the unrounded score, so scores in [0.99995, 1.0)
+      counted as 1.0 in calibration but do not block at pg_block = 1.0. Compare
+      unrounded scores in calibration (cache raw values) and note the size of
+      the effect in CALIBRATION.md
+- [ ] Session risk after 3+ blocked turns: a later benign turn with own risk
+      >= 0.20 can cross 0.55 (the per-user pause usually acts first, at 5)
 Checked and not a bug: pg_block = 1.0 does not disable Layer A (float32 scores
 reach 1.0: it blocked about half of held-out jailbreaks in calibration;
 DETECTOR_OVERLAP.md will show its share on the test sample); session

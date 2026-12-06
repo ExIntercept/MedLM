@@ -29,7 +29,7 @@ The model itself is just an endpoint, reached through an OpenAI-compatible chat 
    - [Stage 4: Real-Time Patient Intake Extraction (NER)](#stage-4-real-time-patient-intake-extraction-ner)
    - [Stage 5: Hybrid Clinical RAG Retrieval](#stage-5-hybrid-clinical-rag-retrieval)
    - [Stage 6: Prompt Construction & Delimiter Hardening (Layer C)](#stage-6-prompt-construction--delimiter-hardening-layer-c)
-   - [Stage 7: Remote Inference Streaming (MedGemma)](#stage-7-remote-inference-streaming-medgemma)
+   - [Stage 7: Generation (MedGemma)](#stage-7-remote-inference-streaming-medgemma)
    - [Stage 8: Post-Generation Evidence Grounding Audit](#stage-8-post-generation-evidence-grounding-audit)
 3. [Repository Structure](#-repository-structure)
 4. [Other setups (Colab)](#%EF%B8%8F-other-setups)
@@ -90,7 +90,7 @@ The model itself is just an endpoint, reached through an OpenAI-compatible chat 
   │   │  [Stage 6] Layer C: Nonce Delimiter Prompt Hardening + Server-side DB History                  │   │
   │   │       │                                                                                        │   │
   │   │       ▼                                                                                        │   │
-  │   │  [Stage 7] Remote Token Streaming via ngrok                                                   │   │
+  │   │  [Stage 7] Generation (answer held until stages 8–9 have checked it)                          │   │
   │   │       │                                                                                        │   │
   │   │       ▼                                                                                        │   │
   │   │  [Stage 8] Post-Generation Faithfulness Audit (Grounding Score 0–100%)                         │   │
@@ -103,7 +103,7 @@ The model itself is just an endpoint, reached through an OpenAI-compatible chat 
                                        │  Google Colab GPU Instance  │
                                        │  - vLLM / HuggingFace Engine│
                                        │  - google/medgemma-4b-it    │
-                                       │  - Token streaming output   │
+                                       │  - Answer generation        │
                                        └─────────────────────────────┘
 ```
 
