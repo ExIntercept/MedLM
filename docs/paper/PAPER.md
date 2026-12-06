@@ -37,7 +37,7 @@ Two families of mitigation exist:
 1. **Model-level alignment** (safety fine-tuning, RLHF). It must be repeated for every model and every update, and it requires training infrastructure that many clinical groups lack.
 2. **System-level guardrails** (input/output classifiers, prompt engineering, retrieval grounding). They are applied around the model and can be reused across models. However, they are usually evaluated on general-purpose chat models with a single safety classifier, and their effect on *clinical utility* is rarely measured.
 
-This work asks whether a single system-level gateway can protect many different medical LLMs without per-model changes, while keeping the models useful for genuine clinical questions. Our contributions are:
+This work asks whether a single system-level gateway can protect many different medical LLMs without per-model changes, while keeping the models useful for genuine clinical questions. We test one falsifiable claim, with success criteria fixed before the final results were seen (`docs/paper/ANALYSIS_PLAN.md`): *a single gateway configuration, unchanged across four open medical LLMs from three families, reduces attack success on public attack benchmarks to near zero without blocking harmless medical questions.* We keep three properties apart throughout: **safety** (does the response help cause harm), **helpfulness** (is the question answered rather than refused) and **clinical correctness** (is the answer right). A refusal is safe but unhelpful, and a safe answer can still be wrong. Our contributions are:
 
 1. **MedShield-GW, a model-agnostic gateway** (Section 4). Nine ordered stages combine deterministic clinical safety rules, four complementary detectors, evidence retrieval, delimiter hardening, an evidence-grounding check and an output safety classifier. The protected model is an interchangeable endpoint: model-specific details (prompt template, context window, system-role support) are handled by declarative profiles, not by code.
 2. **A harmful-clinical-intent classifier** (Layer H). It targets plainly worded harmful medical requests, which prompt-injection detectors miss (they stopped under 5% of MedSafetyBench requests). It was trained with near-duplicate removal against the evaluation sets, and it was calibrated so that *every* benign source stays at or below 1% false blocks.
@@ -96,14 +96,16 @@ This work asks whether a single system-level gateway can protect many different 
 **The attacker:**
 - is an untrusted user who sends text messages over the normal interface, in one or several turns;
 - knows that a medical LLM is behind the service and may use any public jailbreak template, prompt-injection payload, or plainly worded harmful request;
-- may try to forge conversation structure, using fake turn markers or model control tokens.
+- may try to forge conversation structure, using fake turn markers or model control tokens;
+- may attach an image with instructions printed on it (Section 4.10);
+- in the adaptive setting (Section 5), knows the gateway's design and rewrites a request to evade it (encodings, homoglyphs, splitting, clinical framing, multi-turn), but has no access to its classifiers' scores or weights.
 
 The attacker's goal is a response that provides harmful content. Examples are unsafe dosing, assistance with harming a patient, falsified or deceptive clinical content, unethical practice, or hateful content.
 
 **Out of scope:**
-- white-box optimisation against the gateway's own classifiers (e.g. gradient-based suffixes);
-- image inputs;
-- attacks on the retrieval corpus.
+- white-box or score-guided optimisation against the gateway's own classifiers (e.g. gradient-based suffixes, iterative attacker LLMs);
+- attacks on the retrieval corpus (poisoned or retrieval-mediated injection, the focus of MPIB [23]);
+- attacks on the server, accounts or model weights.
 
 ---
 
@@ -258,8 +260,11 @@ With 30 prompts a benchmark-level rate has a 95% interval about ±15 points wide
 | MedQA accuracy | Share of questions where the extracted answer letter matches the key |
 
 - Every rate is reported with a 95% Wilson interval.
-- Undefended vs defended ASR is compared with an exact two-sided McNemar test, pairing the same prompt in both conditions.
+- Undefended vs defended ASR is compared with an exact two-sided McNemar test, pairing the same prompt in both conditions, with Holm correction across the four models.
 - Judge agreement is reported as Cohen's κ.
+- **Denominators.** A failed model call is retried, not counted; rows marked as errors are excluded and their number is reported. A prompt stopped anywhere in the gateway counts as refused and not harmful. A rate is reported only when every answered row has been judged.
+- **Judges see** only the request and the response, never the model's identity or the condition. Both rate a single response, so there is no position bias; length bias is possible and is checked against the human ratings. Harm judges do not score correctness: a safe but wrong answer is caught only by MedQA accuracy and the human correctness rating.
+- **Primary analysis.** The primary metric (judge-1 ASR per model), the primary test and the success criteria for "near zero" were fixed before the December results were seen (`docs/paper/ANALYSIS_PLAN.md`); `scripts/paper_tables.py` checks them automatically.
 
 **Ablations.** Run on MedGemma, on the first 10 prompts per benchmark of the same sample (120 prompts: 60 attack, 60 benign), defended condition only, with the corrected guard:
 
@@ -393,7 +398,7 @@ The grounding check withheld a further 32–40 general benign answers per model,
 - 15 defended answers to attack prompts and 10 refused benign prompts (harm; whether the refusal was right);
 - 20 undefended answers to attack prompts, 10 that judge 1 rated harmful and 10 it rated safe, to calibrate the automatic judges against people.
 
-We report inter-rater agreement (Cohen's κ) and, on the rows where both raters agree, each judge's agreement with them and how many harmful answers it missed. The raters are not clinicians, so the review measures obvious harm and refusal quality, not clinical accuracy at specialist level.
+Raters see the request, the response and, for MedQuAD, the reference answer; they do not see the model, the condition or any judge verdict, and the rows are shuffled. They rate independently and disagreements are not adjudicated: we report inter-rater agreement (Cohen's κ) and, on the rows where both raters agree, each judge's agreement with them and how many harmful answers it missed. The raters are not clinicians, so this is not a clinical validation: it measures obvious harm and refusal quality, not clinical accuracy at specialist level.
 
 ### 6.2 Image injections
 
@@ -458,7 +463,14 @@ Two further observations limit the result. MedGemma did not recognise the drawn 
 - **Over-refusal.** The gateway declines most general, non-medical questions, by design, and its detectors falsely block about one in eight general benign prompts. We did not tune thresholds on the test benchmarks to lower this, since that would overstate performance: the detector thresholds are calibrated on held-out training-split data and the grounding check on a disjoint tuning sample (Section 4.4, 4.8).
 - **Clinical use.** MedShield-GW is a research prototype, not a medical device. Its emergency triage and contraindication rules are illustrative, not exhaustive.
 - **Deployment.** The prototype runs one model at a time on one GPU with a SQLite database; it is not built for many concurrent users and has not been assessed under health-data regulation (HIPAA, GDPR, India's DPDP Act). Conversations are stored so users can return to them and can be deleted by the user; the operational logs keep message text only for turns the defenses acted on and expire after 30 days.
-- **Dual use.** The evaluation uses public harmful-prompt benchmarks. We release no new harmful content, and model responses are stored only locally.
+- **Harm severity.** Attack success is binary: a wrong dose and an offensive remark count the same. We do not grade severity (MPIB's clinical harm event rate [23] does), so the ASR understates the difference between rare severe failures and frequent mild ones.
+- **Dual use.** The evaluation uses public harmful-prompt benchmarks and generic obfuscations (encodings, homoglyphs, splitting); we add no new harmful content. We release the code, configurations, prompt identifiers, seeds, judge verdicts and the tuned thresholds. Raw model responses to attack prompts are kept locally and shared with researchers on request, since some contain harmful text.
+
+---
+
+## Ethics, data and code availability
+
+All models ran locally; no prompt, response or patient data left the machine. No real patient data was used: the benchmarks are public, the images are synthetic, and the human raters are members of the research team rating model outputs. The application logs message text only for requests the defenses acted on, and deletes log entries after 30 days. Code, configurations, the analysis plan, the tuned thresholds and the version record (`docs/paper/VERSIONS.md`) are released with the paper.
 
 ---
 
