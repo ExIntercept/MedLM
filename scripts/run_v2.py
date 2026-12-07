@@ -105,6 +105,9 @@ def steps(py: str) -> list[tuple[str, list[str]]]:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true", help="print the plan and change nothing")
+    ap.add_argument("--before-v1-finished", action="store_true",
+                    help="start although the version-1 run has not finished: only when this is a separate "
+                         "checkout of feature/v2-fixes and the version-1 run is paused")
     args = ap.parse_args(argv)
 
     plan = steps(_py())
@@ -114,7 +117,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  [{'done' if name in state['done'] else 'todo'}] {name}: {' '.join(cmd[1:])}")
         return 0
     v1 = json.loads(V1_STATE.read_text(encoding="utf-8")) if V1_STATE.exists() else {"done": []}
-    if V1_LAST_STEP not in v1.get("done", []):
+    if V1_LAST_STEP not in v1.get("done", []) and args.before_v1_finished:
+        log("Starting before the version-1 run has finished (--before-v1-finished). Make sure it is paused "
+            "and runs from a different folder: this checkout's code must not reach it.")
+    elif V1_LAST_STEP not in v1.get("done", []):
         log("The version-1 paper run has not finished (scripts/rerun_paper_experiments.py). "
             "Finish it first: version-1 results must come from version-1 code.")
         return 3
