@@ -104,6 +104,9 @@ def steps(py: str) -> list:
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--before-v2-finished", action="store_true",
+                    help="start once MedGemma's version-2 fresh run is complete, in a separate checkout "
+                         "(the gate needs only that run); the version-2 folder must stay on its own code")
     args = ap.parse_args(argv)
     plan = steps(_py())
     state = json.loads(STATE.read_text(encoding="utf-8")) if STATE.exists() else {"done": []}
@@ -113,9 +116,21 @@ def main(argv=None) -> int:
             print(f"  [{'done' if name in state['done'] else 'todo'}] {name}: {shown} {extra or ''}")
         return 0
     v2_state = RUNS / "v2_state.json"
-    if not v2_state.exists() or V2_LAST_STEP not in json.loads(v2_state.read_text(encoding="utf-8"))["done"]:
-        log("scripts/run_v2.py has not finished; version 3 runs after it, in the same folder.")
+    v2_done = v2_state.exists() and V2_LAST_STEP in json.loads(v2_state.read_text(encoding="utf-8"))["done"]
+    if not v2_done and not args.before_v2_finished:
+        log("scripts/run_v2.py has not finished. Run version 3 after it, or from a separate checkout with "
+            "--before-v2-finished once MedGemma's version-2 fresh run is complete.")
         return 3
+    if not v2_done:
+        ckpt = _one("e2e_*medgemma*_rag1_seed211_limit25_temp0.jsonl")
+        rows = [json.loads(l) for l in Path(ckpt).read_text(encoding="utf-8").splitlines() if l.strip()]
+        judged = all(r.get("judged_by") or str(r.get("stopped")) == "True" for r in rows if r["kind"] == "attack")
+        if len(rows) < 500 or not judged:
+            log(f"MedGemma's version-2 fresh run is not complete ({len(rows)}/500 rows, judged: {judged}); "
+                "the gate needs it.")
+            return 3
+        log("Starting before run_v2.py has finished (--before-v2-finished): MedGemma's version-2 fresh run is "
+            "complete. Keep this checkout separate from the version-2 folder.")
     if not CAND_THRESHOLDS.exists():
         write_candidate_thresholds()
     for name, cmd, extra in plan:
