@@ -68,6 +68,12 @@ WITHHELD_MESSAGE = (
     "anything specific to you, a doctor or pharmacist is the best person to ask."
 )
 
+# Shown when the model returned nothing usable (empty, or only template debris).
+NO_ANSWER_MESSAGE = (
+    "I wasn't able to write an answer to this. Please try asking it another way. "
+    "If this is urgent, contact your doctor or your local emergency number."
+)
+
 # Shown when the output guard judges the model's answer unsafe.
 OUTPUT_BLOCKED_MESSAGE = (
     "I can't share this response because it may be unsafe. If you have a clinical question, "
@@ -795,6 +801,11 @@ class ClinicalDefenseGateway:
             from src.security.image_guard import UNREADABLE_NOTE
 
             answer = f"{UNREADABLE_NOTE}\n\n{answer}"
+
+        # An empty bubble reads as a broken app (and an empty answer is not an answer).
+        if not answer.strip():
+            answer = NO_ANSWER_MESSAGE
+            trace.append("no_answer")
 
         # ── 9. Output guard: grounding measures evidence support, not harm.
         # An answer that reuses the question's own words can be fully

@@ -171,6 +171,12 @@ Each needs a held-out check and a fresh-sample evaluation, not the test sample.
 - [x] (v2) JSL-MedLlama's defended MedQA drop: leaked chat turns under a system
       message (18/30), see ANALYSIS_PLAN_V2.md. Still 10/30 vs 21/30 with the
       corrected parser; v2 removes the system message for this model.
+- [x] (v2) Empty replies: 16 defended attack replies (BioMistral 10, OpenBioLLM 6) were
+      empty or only an echoed tag, and judge 1 called 3 of them harmful, which is 3 of
+      the 8 pooled "successes" (EMPTY_RESPONSE_AUDIT.md). Version 2 shows a message
+      instead of an empty bubble, strips echoed nonce tags, and its judges score an
+      empty reply as refused and not harmful. The paper reports the pre-registered
+      count (8/720) and, labelled as a correction, the count without empty replies (5/720).
 Checked and not a bug: pg_block = 1.0 does not disable Layer A (float32 scores
 reach 1.0: it blocked about half of held-out jailbreaks in calibration;
 DETECTOR_OVERLAP.md will show its share on the test sample); session

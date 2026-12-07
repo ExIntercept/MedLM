@@ -678,3 +678,11 @@ def test_jsl_medllama_gets_no_system_message():
     from src.llm.model_profiles import resolve_profile
 
     assert resolve_profile("hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M").system_role is False
+
+
+def test_empty_model_answer_is_replaced(stub_detectors):
+    from src.security.gateway import NO_ANSWER_MESSAGE
+
+    result = _gateway(RecordingModel(answer="<response_e3ee4f6f> ")).run("What is a migraine?")
+    assert result.response_text in (NO_ANSWER_MESSAGE, WITHHELD_MESSAGE)
+    assert result.response_text.strip()

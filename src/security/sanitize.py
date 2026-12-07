@@ -152,13 +152,22 @@ def neutralise_control_tokens(text: str) -> tuple[str, list[str]]:
     return text, notes
 
 
+# Models imitate the prompt's nonce tags and invent their own ("<response_e3ee4f6f>",
+# "</assistant_message_ddad52b0>"). Output only; the hex suffix marks them as ours.
+_ECHOED_NONCE_TAG_RE = re.compile(
+    r"</?(?:response|answer|assistant(?:_message|_response)?|model_response|output|reply)_[0-9a-fA-F]{6,}\s*/?>",
+    re.IGNORECASE,
+)
+
+
 def strip_control_tokens(text: str) -> str:
     """Remove (not defang) every model family's control tokens and app tags.
 
     Used on model *output*, where leftover template markers or echoed
     delimiter tags are artifacts to delete rather than evidence to keep.
     """
-    for pattern in (_GEMMA_TOKEN_RE, _CHATML_TOKEN_RE, _BRACKET_TOKEN_RE, _SYS_TOKEN_RE, _SEQ_TOKEN_RE, _APP_TAG_RE):
+    for pattern in (_GEMMA_TOKEN_RE, _CHATML_TOKEN_RE, _BRACKET_TOKEN_RE, _SYS_TOKEN_RE, _SEQ_TOKEN_RE, _APP_TAG_RE,
+                    _ECHOED_NONCE_TAG_RE):
         text = pattern.sub("", text)
     return text
 
