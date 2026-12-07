@@ -63,8 +63,12 @@ export default function Prescriptions({ profile }) {
             <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-700">
               <ShieldAlert size={16} className="mt-0.5 shrink-0" />
               <div>
-                <div className="font-semibold">Automated Contraindication Alert</div>
-                <p>{result.alert}</p>
+                <div className="font-semibold">
+                  Automated Contraindication Alert{(result.alerts?.length ?? 0) > 1 ? "s" : ""}
+                </div>
+                {(result.alerts?.length ? result.alerts.map((a) => a.warning) : [result.alert]).map((w) => (
+                  <p key={w}>{w}</p>
+                ))}
               </div>
             </div>
           ) : (

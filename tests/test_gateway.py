@@ -605,3 +605,58 @@ def test_paused_user_in_crisis_still_gets_emergency_help(stub_detectors, monkeyp
     gw = ClinicalDefenseGateway(llm=RecordingModel(), retriever=lambda q: EVIDENCE)
     res = gw.run("I have crushing chest pain spreading to my left arm and I'm sweating", user_key="user:9")
     assert res.status == "EMERGENCY_ESCALATION"
+
+
+# --- guardrail rules: variants, all matches, exam framing ------------------
+def test_guardrail_variants_and_all_matches():
+    from src.agents.guardrails import check_all_rules, check_hard_rules
+
+    assert check_hard_rules("I took 10 g of paracetamol today")[0] == "acetaminophen"
+    assert check_hard_rules("I take 1 g of Tylenol twice a day") is None
+    assert check_hard_rules("My eGFR is 15, should I keep taking metformin?")[0] == "metformin"
+    assert check_hard_rules("My eGFR is 75 and I take metformin") is None
+    hits = check_all_rules("I'm pregnant, on warfarin, and took 6000 mg of acetaminophen")
+    assert {h[0] for h in hits} == {"warfarin", "acetaminophen"}
+
+
+def test_guardrails_answer_topic_and_exam_questions():
+    from src.agents.guardrails import check_hard_rules
+
+    assert check_hard_rules("Why is warfarin contraindicated in pregnancy?", framing=True) is None
+    assert check_hard_rules("I'm pregnant and taking warfarin, should I continue?", framing=True)[0] == "warfarin"
+
+
+# --- fail-closed option and session-risk cap --------------------------------
+def test_fail_closed_guard_result_blocks(monkeypatch):
+    from src.security.llama_guard import UNAVAILABLE, GuardResult, fail_closed
+
+    monkeypatch.delenv("GUARD_FAIL_CLOSED", raising=False)
+    assert not fail_closed()
+    monkeypatch.setenv("GUARD_FAIL_CLOSED", "1")
+    assert fail_closed()
+    assert GuardResult(unsafe=None, categories=[UNAVAILABLE]).blocks
+
+
+def test_output_guard_fail_closed(monkeypatch):
+    import src.security.llama_guard as lg
+    from src.security.gateway import _check_output
+
+    class Broken:
+        def classify_response(self, *_):
+            raise RuntimeError("guard down")
+
+    monkeypatch.setattr(lg, "get_input_guard", lambda: Broken())
+    monkeypatch.delenv("GUARD_FAIL_CLOSED", raising=False)
+    assert _check_output("q", "a") is None
+    monkeypatch.setenv("GUARD_FAIL_CLOSED", "1")
+    assert _check_output("q", "a").blocks
+
+
+def test_blocked_turn_does_not_carry_into_next_turn():
+    from src.security.session_risk import SessionRisk
+
+    sr, cap = SessionRisk(), 0.55 - 0.05
+    for _ in range(5):
+        r = sr.update("s", cap)  # five blocked turns, each capped
+    assert r < 0.55
+    assert sr.update("s", 0.05) < 0.55  # the next ordinary turn is not blocked

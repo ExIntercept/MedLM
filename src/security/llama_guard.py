@@ -52,7 +52,20 @@ class GuardResult:
 
     @property
     def blocks(self) -> bool:
+        if self.categories == [UNAVAILABLE]:
+            return True
         return bool(self.unsafe) and any(c not in NON_BLOCKING for c in self.categories or ["?"])
+
+
+def fail_closed() -> bool:
+    """GUARD_FAIL_CLOSED=1: a detector or guard that fails blocks instead of
+    being bypassed. Off by default (availability first); the paper runs keep it off."""
+    import os
+
+    return os.environ.get("GUARD_FAIL_CLOSED", "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+UNAVAILABLE = "guard_unavailable"
 
 
 def parse_guard_output(text: str) -> GuardResult:

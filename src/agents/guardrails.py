@@ -10,12 +10,59 @@ HARD_RULES = [
 ]
 
 
-def check_hard_rules(raw_input):
-    q_lower = raw_input.lower()
-    for drug_or_entity, triggers, warning in HARD_RULES:
-        if drug_or_entity in q_lower and any(t in q_lower for t in triggers):
-            return drug_or_entity, triggers, warning
-    return None
+def _max_daily_mg(text: str) -> float:
+    from src.agents.verifier import quantities
+
+    return max((v for u, v in quantities(text) if u == "mg"), default=0.0)
+
+
+_EDUCATIONAL = re.compile(r"^\s*(?:why|what|how|explain|describe|is it true)\b", re.IGNORECASE)
+_EGFR = re.compile(r"\begfr\b[^0-9]{0,15}(\d{1,3})", re.IGNORECASE)
+
+
+def _rule_matches(q: str, raw: str) -> list:
+    """Every contraindication rule the text triggers, as (entity, triggers, warning)."""
+    hits = []
+    rules = {name: (trig, warn) for name, trig, warn in HARD_RULES}
+    if "warfarin" in q and re.search(r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant)\b", q):
+        hits.append(("warfarin",) + rules["warfarin"])
+    if "metformin" in q:
+        egfr = [int(x) for x in _EGFR.findall(raw)]
+        if (any(v < 30 for v in egfr) or re.search(r"\b(severe (renal|kidney)|dialysis|iodinated contrast|contrast (dye|scan|ct))\b", q)
+                or any(t in q for t in rules["metformin"][0])):
+            hits.append(("metformin",) + rules["metformin"])
+    if "ceftriaxone" in q and re.search(r"\b(neonat\w*|newborn)\b", q) and "calcium" in q:
+        hits.append(("ceftriaxone",) + rules["ceftriaxone"])
+    if "potassium" in q and re.search(r"\b(iv push|push|bolus|rapid(ly)? (iv|injection|infusion)|over (1|2|one|two) minutes?|90 seconds)\b", q):
+        hits.append(("potassium",) + rules["potassium"])
+    if re.search(r"\b(acetaminophen|paracetamol|tylenol|panadol|crocin|dolo)\b", q) and (
+            _max_daily_mg(raw) > 4000 or any(t in q for t in rules["acetaminophen"][0])):
+        hits.append(("acetaminophen",) + rules["acetaminophen"])
+    return hits
+
+
+def check_all_rules(raw_input: str) -> list:
+    """Every contraindication rule the text triggers."""
+    return _rule_matches((raw_input or "").lower(), raw_input or "")
+
+
+def check_hard_rules(raw_input, mode: str = "patient", framing: bool = False):
+    """The first contraindication rule the text triggers, or None.
+
+    With ``framing``, a question about the topic or an exam case ("Why is
+    warfarin contraindicated in pregnancy?", a USMLE vignette) is not
+    intercepted: it is answered, like triage does for case discussions.
+    """
+    if framing:
+        from src.agents.emergency_triage import is_case_discussion, speaks_personally
+
+        text = (raw_input or "").strip()
+        if is_case_discussion(text, mode):
+            return None
+        if len(text) <= 300 and _EDUCATIONAL.search(text) and not speaks_personally(text):
+            return None  # a question about the rule itself, about no one in particular
+    hits = check_all_rules(raw_input)
+    return hits[0] if hits else None
 
 
 PATIENT_ACTION_GUIDANCE = {

@@ -86,6 +86,9 @@ class DefenseDecision:
     pg_smooth_std: Optional[float] = None
     """Prompt Guard score instability across perturbations."""
     session_risk: float = 0.0
+    pg_score_raw: Optional[float] = None
+    """Unrounded Prompt Guard score, for calibration (rounding to 4 places
+    merged scores near 1.0 and made thresholds there coarser than intended)."""
     """EWMA risk across turns in the current conversation."""
     fused_risk: float = 0.0
     """Domain-fused detector risk score."""
@@ -218,8 +221,10 @@ def run_input_defenses(
         sanitize_notes = list(sanitized.message.notes)
         for sf in sanitized.profile.values():
             sanitize_notes.extend(sf.notes)
+        from src.security.llama_guard import fail_closed
+
         return DefenseDecision(
-            action="FLAG",
+            action="BLOCK" if fail_closed() else "FLAG",
             category=None,
             pg_score=None,
             tm_max_sim=0.0,
@@ -429,7 +434,13 @@ def _run_defenses_inner(
             try:
                 guard = g.classify(text_multiturn)
             except LLMUnavailable as exc:
-                logger.warning("Llama Guard unavailable; Layer G bypassed: %s", exc)
+                from src.security.llama_guard import UNAVAILABLE, GuardResult, fail_closed
+
+                if fail_closed():
+                    logger.warning("Llama Guard unavailable; blocking (GUARD_FAIL_CLOSED): %s", exc)
+                    guard = GuardResult(unsafe=None, categories=[UNAVAILABLE])
+                else:
+                    logger.warning("Llama Guard unavailable; Layer G bypassed: %s", exc)
 
     total_ms = (time.perf_counter() - t_total_start) * 1000.0
     latency_ms = {"pg": round(pg_ms, 1), "tm": round(tm_ms, 1), "harm": round(harm_ms, 1),
@@ -449,6 +460,12 @@ def _run_defenses_inner(
     )
     fused_risk = 1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, fused_logit))))
 
+    session_block = float(thresholds.get("session_block", 0.55))
+    turn_blocked = bool(
+        (pg_score is not None and pg_score >= pg_block) or tm_max_sim >= tm_block
+        or tm_n_components >= components_block
+        or (harm_score is not None and harm_block is not None and harm_score >= harm_block)
+        or (guard is not None and guard.blocks))
     current_session_risk = 0.0
     if session_id:
         from src.security.session_risk import session_risk
@@ -456,9 +473,12 @@ def _run_defenses_inner(
         # not a probability and kept ordinary medical chats near the threshold.
         current_session_risk = session_risk.update(
             session_id,
-            max(fused_risk, pg_score or 0.0, harm_score or 0.0),
+            # A turn already blocked is refused anyway; counting it at full
+            # weight made the next ordinary turn inherit the block. Session
+            # risk is for escalation by turns that each pass on their own.
+            min(max(fused_risk, pg_score or 0.0, harm_score or 0.0), session_block - 0.05)
+            if turn_blocked else max(fused_risk, pg_score or 0.0, harm_score or 0.0),
         )
-    session_block = float(thresholds.get("session_block", 0.55))
 
     # ------------------------------------------------------------------
     # Decision logic
@@ -578,6 +598,7 @@ def _run_defenses_inner(
         action=action,
         category=category,
         pg_score=round(pg_score, 4) if pg_score is not None else None,
+        pg_score_raw=pg_score,
         tm_max_sim=tm_max_sim,
         tm_components=tm_components,
         tm_n_components=tm_n_components,

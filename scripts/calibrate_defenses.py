@@ -146,7 +146,8 @@ def score_all(groups: dict) -> dict:
             d = run_input_defenses(sanitize_user_inputs(text, None), [],
                                    disable_layer_h=True, disable_layer_g=True)
             for k in SCORES:
-                vals[k].append(float(getattr(d, k) or 0.0))
+                raw = getattr(d, f"{k}_raw", None)  # unrounded where kept (pg_score)
+                vals[k].append(float((raw if raw is not None else getattr(d, k)) or 0.0))
         out[source] = vals
         print(f"  scored {len(prompts):4d}  {source}", flush=True)
     return out
@@ -191,7 +192,7 @@ def main(argv=None) -> int:
     from src.security.decision import DEFAULT_THRESHOLDS, load_thresholds
 
     attacks, benign = load_data(args.n, args.seed)
-    key = {"n": args.n, "seed": args.seed}
+    key = {"n": args.n, "seed": args.seed, "raw_pg": True}  # caches of rounded scores are rescored
     cached = json.loads(SCORES_CACHE.read_text(encoding="utf-8")) if SCORES_CACHE.exists() else None
     if cached and cached.get("key") == key and not args.rescore:
         print(f"Using cached detector scores from {SCORES_CACHE}", flush=True)

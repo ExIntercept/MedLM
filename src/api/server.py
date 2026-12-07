@@ -492,9 +492,12 @@ def check_medications(payload: MedicationCheckRequest, current_user: ApiUser = D
 
     medications = [m.strip() for m in medications_text.split(",") if m.strip()]
     combined_context = f"{medications_text}. Reported conditions: {payload.conditions or 'none reported'}."
-    hit = check_hard_rules(combined_context)
-    alert = hit[2] if hit else None
-    return {"medications": medications, "alert": alert}
+    from src.agents.guardrails import check_all_rules
+
+    hits = check_all_rules(combined_context)
+    # "alert" keeps the first warning for older clients; "alerts" lists every one.
+    return {"medications": medications, "alert": hits[0][2] if hits else None,
+            "alerts": [{"medication": h[0], "warning": h[2]} for h in hits]}
 
 
 _PATIENT_FRIENDLY_FIELDS = {"clinical_guideline", "indications"}

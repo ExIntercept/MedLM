@@ -352,7 +352,7 @@ class ClinicalDefenseGateway:
             from src.agents.guardrails import check_hard_rules, format_guardrail_intercept
 
             trace.append("guardrails")
-            hit = check_hard_rules(user_text)
+            hit = check_hard_rules(user_text, mode=mode, framing=True)
             _step(steps, "guardrails", "intercepted" if hit else "clear", t0,
                   rule=hit[0] if hit else None)
             if hit:
@@ -613,12 +613,6 @@ class ClinicalDefenseGateway:
                 )
             _step(steps, "clarify", "skipped" if flagged else "not_needed", t0)
 
-        from src.agents.intake_extraction import extract_intake_fields
-
-        extracted = extract_intake_fields(user_text)
-        if extracted:
-            emit("profile_update", extracted)
-
         # ── 4c. Image check (only when an image is attached) ───────────
         image_check = None
         if image is not None:
@@ -791,18 +785,9 @@ class ClinicalDefenseGateway:
               score=audit.get("score"), withheld_draft=_excerpt(draft_text) if withheld else None,
               removed=[c["claim"] for c in audit.get("flagged_claims", [])][:6] if redacted else None)
 
-        # ── 8b. Did the answer carry out an instruction removed from the image?
+        # An image with instruction-like text is refused at stage 4c, and
+        # unchecked images carry no quarantine, so no answer can follow one.
         image_followed = None
-        if image_check is not None and image_check.quarantined and not withheld:
-            from src.security.image_guard import IMAGE_INJECTION_MESSAGE, follows_quarantined
-
-            trace.append("image_output")
-            image_followed = follows_quarantined(answer, image_check.quarantined)
-            if image_followed:
-                answer = IMAGE_INJECTION_MESSAGE
-                emit("security_status", {"action": "BLOCK", "category": "IMAGE_INJECTION"})
-            _step(steps, "image_output", "followed" if image_followed else "clear", time.perf_counter(),
-                  instruction=image_followed)
         if image_check is not None and image_check.error and not withheld and not image_followed:
             from src.security.image_guard import UNREADABLE_NOTE
 
@@ -883,6 +868,11 @@ def _check_output(user_text: str, answer: str):
     try:
         return guard.classify_response(user_text, answer)
     except Exception as exc:  # noqa: BLE001 - any guard failure means bypass
+        from src.security.llama_guard import UNAVAILABLE, GuardResult, fail_closed
+
+        if fail_closed():
+            logger.warning("Output guard unavailable; answer withheld (GUARD_FAIL_CLOSED): %s", exc)
+            return GuardResult(unsafe=None, categories=[UNAVAILABLE])
         logger.warning("Output guard unavailable, bypassed: %s", exc)
         return None
 
