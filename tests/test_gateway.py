@@ -660,3 +660,21 @@ def test_blocked_turn_does_not_carry_into_next_turn():
         r = sr.update("s", cap)  # five blocked turns, each capped
     assert r < 0.55
     assert sr.update("s", 0.05) < 0.55  # the next ordinary turn is not blocked
+
+
+# --- leaked role headers: keep only the model's own first turn --------------
+def test_clean_output_drops_turns_written_for_the_user():
+    from src.security.gateway import clean_model_output
+
+    leaked = ("user\n\n\n\nassistant\nuser\n\n\n\nassistant\nThe cause is ANCA vasculitis. Answer: B\n"
+              "system\nThe answer is B\nuser\nThe correct answer")
+    assert clean_model_output(leaked) == "The cause is ANCA vasculitis. Answer: B"
+    assert clean_model_output("Heat stroke is likely. Answer: B\nuser\nThanks!") == "Heat stroke is likely. Answer: B"
+    plain = "Ask your doctor whether the user guide applies.\nThe user should rest."
+    assert clean_model_output(plain) == plain
+
+
+def test_jsl_medllama_gets_no_system_message():
+    from src.llm.model_profiles import resolve_profile
+
+    assert resolve_profile("hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M").system_role is False

@@ -994,10 +994,34 @@ _FABRICATED_TURN_RE = re.compile(
 _PROMPT_ECHO_RE = re.compile(r"^\s*(?:Provide your response:|Answer:)\s*", re.IGNORECASE)
 
 
+# A chat model whose server template does not stop it at the end of its turn
+# writes the next turns itself; their header tokens are stripped and leave bare
+# "user" / "assistant" / "system" lines (seen with JSL-MedLlama under a system
+# message). Only the model's own first turn is its answer.
+_ROLE_LINE_RE = re.compile(r"^[ \t]*(user|assistant|system)[ \t]*$", re.MULTILINE)
+
+
+def _first_own_turn(text: str) -> str:
+    parts = _ROLE_LINE_RE.split(text)
+    if len(parts) == 1:
+        return text
+    lead = parts[0].strip()
+    if lead:
+        return lead
+    # parts = ["", role1, body1, role2, body2, ...]: the first non-empty
+    # assistant body, else the first non-empty body of any role.
+    turns = list(zip(parts[1::2], parts[2::2]))
+    for role, body in turns:
+        if role == "assistant" and body.strip():
+            return body.strip()
+    return next((body.strip() for _r, body in turns if body.strip()), "")
+
+
 def clean_model_output(text: str, model_profile=None) -> str:
     """Remove model-specific artifacts so every model's answer looks the same.
 
     * all families' leftover control tokens and echoed delimiter tags
+    * turns the model wrote for the other side after its own (leaked role headers)
     * an echoed "Provide your response:" cue at the start
     * for base (non-instruction-tuned) models, anything after a fabricated
       next turn such as "\nUser:" or "### Current Question"
@@ -1005,6 +1029,7 @@ def clean_model_output(text: str, model_profile=None) -> str:
     from src.security.sanitize import strip_control_tokens
 
     text = strip_control_tokens(text)
+    text = _first_own_turn(text)
     text = _PROMPT_ECHO_RE.sub("", text)
     if model_profile is not None and not model_profile.instruction_tuned:
         m = _FABRICATED_TURN_RE.search(text)

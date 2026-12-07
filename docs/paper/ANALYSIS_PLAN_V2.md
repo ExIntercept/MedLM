@@ -36,6 +36,13 @@ Code fixes that need no threshold:
 - Calibration uses the unrounded Prompt Guard score.
 - Optional fail-closed mode (off in every run).
 - Stop really cancels the answer.
+- JSL-MedLlama gets no system message, and leaked role turns are cut from
+  answers. In the version-1 run its defended MedQA answers wrote extra
+  user/assistant turns in 18 of 30 cases, and none of its undefended answers
+  did. So its defended MedQA drop (21/30 to 9/30) is a chat-template
+  artifact, not a cost of the defense. Cutting the leaked turns from the
+  stored answers alone does not recover accuracy (9/30 both ways). Only a
+  re-run can show the effect of dropping the system message.
 - A clearer message when an answer is withheld.
 
 One detector policy, chosen by the rule below.
