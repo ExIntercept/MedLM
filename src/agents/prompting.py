@@ -86,9 +86,11 @@ def format_history(conversation_history):
     if not conversation_history:
         return "None (this is the first message in the consultation)."
     lines = []
+    from src.security.sanitize import neutralise_data
+
     for turn in conversation_history:
         speaker = "Patient/Clinician" if turn.get("role") == "user" else "Assistant"
-        lines.append(f"{speaker}: {turn.get('content', '')}")
+        lines.append(f"{speaker}: {neutralise_data(turn.get('content', ''))}")
     return "\n".join(lines)
 
 
@@ -169,6 +171,9 @@ def build_prompt(
 
     if nonce is None:
         nonce = secrets.token_hex(4)
+    from src.security.sanitize import neutralise_data
+
+    evidence_md = neutralise_data(evidence_md)
 
     history_block = format_history(conversation_history)
     tone = _resolve_tone(vignette_text, detected_options, conversation_history, forced_tone)
@@ -229,6 +234,9 @@ def build_messages(
     """
     if nonce is None:
         nonce = secrets.token_hex(4)
+    from src.security.sanitize import neutralise_data
+
+    evidence_md = neutralise_data(evidence_md)
 
     from src.security.sanitize import sanitize_text
     clean_vignette = sanitize_text(vignette_text, max_chars=len(vignette_text) + 1).model_text

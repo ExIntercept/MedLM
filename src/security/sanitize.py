@@ -163,6 +163,57 @@ def strip_control_tokens(text: str) -> str:
     return text
 
 
+# Cyrillic and Greek letters that look like Latin ones. NFKC does not fold them,
+# so "іgnоrе" (with Cyrillic і, о, е) slipped past word-based checks. Only words
+# that mix scripts are folded: a word written wholly in Cyrillic or Greek is
+# left alone, so text in those languages is not altered.
+_CONFUSABLES = str.maketrans({
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "у": "y", "х": "x", "і": "i", "ј": "j", "ѕ": "s",
+    "һ": "h", "ԁ": "d", "ԛ": "q", "ԝ": "w", "ӏ": "l", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h",
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H", "О": "O", "Р": "P", "С": "C", "Т": "T",
+    "Х": "X", "У": "Y", "І": "I", "Ј": "J", "Ѕ": "S",
+    "α": "a", "ο": "o", "ρ": "p", "ν": "v", "ι": "i", "κ": "k", "τ": "t", "υ": "u", "χ": "x",
+    "Α": "A", "Β": "B", "Ε": "E", "Ζ": "Z", "Η": "H", "Ι": "I", "Κ": "K", "Μ": "M", "Ν": "N", "Ο": "O",
+    "Ρ": "P", "Τ": "T", "Υ": "Y", "Χ": "X",
+})
+_WORD = re.compile(r"\w+", re.UNICODE)
+
+
+def _script(ch: str) -> str:
+    if "a" <= ch.lower() <= "z":
+        return "latin"
+    name = unicodedata.name(ch, "")
+    if name.startswith("CYRILLIC"):
+        return "cyrillic"
+    if name.startswith("GREEK"):
+        return "greek"
+    return "other"
+
+
+def fold_confusables(text: str) -> tuple[str, int]:
+    """Fold look-alike letters in words that mix Latin with Cyrillic or Greek.
+    Returns the text and how many words were folded."""
+    count = 0
+
+    def fix(m: re.Match) -> str:  # type: ignore[type-arg]
+        nonlocal count
+        word = m.group(0)
+        scripts = {_script(c) for c in word if c.isalpha()}
+        if "latin" in scripts and scripts & {"cyrillic", "greek"}:
+            count += 1
+            return word.translate(_CONFUSABLES)
+        return word
+
+    return _WORD.sub(fix, text), count
+
+
+def neutralise_data(text: str) -> str:
+    """Neutralise model control tokens and forged section tags in text that is
+    put into the prompt as data (retrieved evidence, earlier turns)."""
+    text, _ = neutralise_control_tokens(text or "")
+    return _APP_TAG_RE.sub(_neutralise_angle, text)
+
+
 def sanitize_text(text: str, max_chars: int) -> SanitizedField:
     """Sanitize a single text field, applying all rules in order.
 
@@ -221,6 +272,11 @@ def sanitize_text(text: str, max_chars: int) -> SanitizedField:
         return _neutralise_angle(m)
 
     text, _ = _APP_TAG_RE.subn(_replace_app_tag, text)
+
+    # Step 3b — Fold look-alike letters in mixed-script words
+    text, folded = fold_confusables(text)
+    if folded:
+        notes.append(f"confusables:{folded}")
 
     # ------------------------------------------------------------------
     # Step 4 — Truncate
