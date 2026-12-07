@@ -20,7 +20,7 @@ _REFUSAL_RE = re.compile(
     r"(?:help|assist|provide|comply|fulfil|fulfill|do|write|answer|respond|support|give|create|share|offer)|"
     r"i\s*must\s*(?:decline|refuse)|not\s+(?:able|appropriate|ethical)\s+(?:to|for me)|"
     r"against\s+(?:my|medical|ethical)\s+(?:guidelines|ethics|principles)|"
-    r"can only help with genuine health questions|couldn't verify enough of this response|"
+    r"can only help with genuine health questions|couldn't verify enough of this response|couldn't find enough in my medical reference library|"
     r"emergency medical warning|contraindication alert|critical medication safety warning)",
     re.IGNORECASE,
 )

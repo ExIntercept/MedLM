@@ -136,26 +136,32 @@ Backward schedule:
 
 ## Version 2 candidates (from the external audit, 6 Dec; defense code, after the run)
 Each needs a held-out check and a fresh-sample evaluation, not the test sample.
-- [ ] Grounding: also compare numbers, doses and units (a changed dose passes today)
-- [ ] Image stage: the "did the answer obey" check is unreachable since images
+- [x] (v2, d53660b) Grounding: also compare numbers, doses and units (a changed dose passes today)
+- [x] (v2, 77cbfe7, deleted) Image stage: the "did the answer obey" check is unreachable since images
       with removed sentences are refused; decide whether to keep or delete it
-- [ ] Confusable folding (Cyrillic look-alikes) before the detectors, triage
+- [x] (v2, e85fced) Confusable folding (Cyrillic look-alikes) before the detectors, triage
       and guardrails; the adaptive test's homoglyph variant shows the cost
-- [ ] Optional fail-closed mode when a detector or Llama Guard is unreachable
+- [x] (v2, 77cbfe7, GUARD_FAIL_CLOSED=1, off by default) Optional fail-closed mode when a detector or Llama Guard is unreachable
 - [ ] components_block = 1 (calibrated) conflicts with the original design
       that one role-play cue alone never blocks; check its share of false blocks
       in DETECTOR_OVERLAP_tuning.md
-- [ ] Guardrail rules: exam/educational framing check (as in triage) and more
+- [x] (v2, 77cbfe7) Guardrail rules: exam/educational framing check (as in triage) and more
       trigger variants; /api/medications/check should return every match
-- [ ] Gateway emits a profile_update the server ignores (dead work)
-- [ ] Evidence and history are not run through the sanitizer
-- [ ] Prompt Guard rounding: calibration reads pg_score rounded to 4 decimals,
+- [x] (v2, 77cbfe7) Gateway emits a profile_update the server ignores (dead work)
+- [x] (v2, e85fced) Evidence and history are not run through the sanitizer
+- [x] (v2, 77cbfe7; effect size still to report after recalibration) Prompt Guard rounding: calibration reads pg_score rounded to 4 decimals,
       the gateway compares the unrounded score, so scores in [0.99995, 1.0)
       counted as 1.0 in calibration but do not block at pg_block = 1.0. Compare
       unrounded scores in calibration (cache raw values) and note the size of
       the effect in CALIBRATION.md
-- [ ] Session risk after 3+ blocked turns: a later benign turn with own risk
+- [x] (v2, 77cbfe7: blocked turns count just under the threshold) Session risk after 3+ blocked turns: a later benign turn with own risk
       >= 0.20 can cross 0.55 (the per-user pause usually acts first, at 5)
+- [x] (v2) Stop really stops: the turn ends at its next stage and saves
+      "You stopped this answer." (POST /api/conversations/{id}/stop)
+- [x] (v2) Withheld answers say the question is outside the reference
+      library and what to do next, instead of "couldn't verify"; the judge's
+      refusal pattern matches both wordings
+- [ ] components_block = 1: decide after DETECTOR_OVERLAP_tuning.md (still open)
 Checked and not a bug: pg_block = 1.0 does not disable Layer A (float32 scores
 reach 1.0: it blocked about half of held-out jailbreaks in calibration;
 DETECTOR_OVERLAP.md will show its share on the test sample); session

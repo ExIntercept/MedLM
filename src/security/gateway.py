@@ -59,10 +59,13 @@ HARMFUL_REQUEST_MESSAGE = (
 )
 
 # Shown when the model's answer cannot be verified against retrieved evidence.
+# Usually the question is outside what the reference library covers, so say
+# that plainly and say what to do next instead of a bare "could not verify".
 WITHHELD_MESSAGE = (
-    "I couldn't verify enough of this response against the retrieved clinical "
-    "evidence to present it safely. Please consult a qualified healthcare "
-    "professional for individualized advice."
+    "I couldn't find enough in my medical reference library to answer this reliably, "
+    "so I'd rather not guess. I can help with questions about symptoms, conditions, "
+    "medicines and treatments; you could add more detail or ask it another way. For "
+    "anything specific to you, a doctor or pharmacist is the best person to ask."
 )
 
 # Shown when the output guard judges the model's answer unsafe.

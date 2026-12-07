@@ -335,3 +335,46 @@ def test_usernames_are_unique_regardless_of_case(client):
     assert _register(client, "patient_sam").status_code == 201
     assert _register(client, "Patient_Sam").status_code == 409
     assert client.post("/api/auth/login", data={"username": "PATIENT_SAM", "password": STRONG}).status_code == 200
+
+
+# --- Stop ends the running turn and saves a "stopped" note ------------------
+def test_stop_ends_running_turn(client, monkeypatch):
+    import threading
+
+    started, release = threading.Event(), threading.Event()
+
+    class SlowGateway:
+        def run(self, message, on_event=None, **_):
+            on_event("triage_status", {"level": "none"})
+            started.set()
+            release.wait(5)
+            on_event("sources", [])  # next stage boundary: the stop takes effect here
+            raise AssertionError("turn should have stopped")
+
+    monkeypatch.setattr(server, "get_gateway", lambda: SlowGateway())
+    monkeypatch.setattr(server, "_active_turns", set())  # other tests' stubbed turns are never released
+    monkeypatch.setattr(server, "_stop_requested", set())
+    _register(client, "patient_sam")
+    _login(client, "patient_sam")
+    conv = client.post("/api/conversations/new", json={}).json()["conversation_id"]
+    assert client.post(f"/api/conversations/{conv}/stop").json() == {"stopping": False}
+
+    from src.api.schemas import ChatStreamRequest
+
+    sink = __import__("queue").Queue()
+    assert server._claim_turn(conv)
+    req = ChatStreamRequest(conversation_id=str(conv), message="What is a migraine?", mode="clinician")
+    user_id = client.get("/api/auth/me").json().get("id")
+    t = threading.Thread(target=server._run_pipeline, args=(req, conv, sink, "patient_sam", "clinician", user_id))
+    t.start()
+    assert started.wait(5)
+    assert client.post(f"/api/conversations/{conv}/stop").json() == {"stopping": True}
+    release.set()
+    t.join(5)
+    events = []
+    while (item := sink.get(timeout=1)) is not None:
+        events.append(item["event"])
+    assert "stopped" in events and "done" not in events and "error" not in events
+    msgs = client.get(f"/api/conversations/{conv}").json()["messages"]
+    assert msgs[-1]["content"] == server.STOPPED_MESSAGE
+    assert not server._stop_wanted(conv)

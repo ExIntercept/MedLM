@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { streamChat } from "../lib/api";
+import { stopTurn, streamChat } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 
 /**
@@ -7,6 +7,9 @@ import { useToast } from "../context/ToastContext";
  * POST /api/chat/stream and renders retrieved sources + streamed tokens +
  * the post-generation audit as they arrive over SSE.
  */
+/** Shown when the server confirmed it stopped writing the answer. */
+export const CANCELLED_NOTE = "_You stopped this answer._";
+
 export const STOPPED_NOTE =
   "_You stopped waiting for this answer. It is still being prepared and will be saved to this consultation._";
 
@@ -118,6 +121,8 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
                 console.warn("Skipping unparseable 'done' SSE payload:", data, e);
               }
               onTurnDone?.();
+            } else if (event === "stopped") {
+              fillIfEmpty(CANCELLED_NOTE);
             } else if (event === "error") {
               setError(data);
               fillIfEmpty(failureNote(data, true));
@@ -162,6 +167,31 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
     setIsStreaming(false);
   }, []);
 
+  // The Stop button: ask the server to stop writing the answer, then stop
+  // listening. If the server can no longer stop it, the answer is still saved.
+  const cancel = useCallback(async () => {
+    if (!abortRef.current) return;
+    let stopping = false;
+    if (conversationId) {
+      try {
+        stopping = await stopTurn(conversationId);
+      } catch {
+        stopping = false;
+      }
+    }
+    if (stopping) {
+      setMessages((prev) => {
+        const next = [...prev];
+        const idx = next.length - 1;
+        if (idx >= 0 && next[idx].role === "assistant" && !next[idx].content) {
+          next[idx] = { ...next[idx], content: CANCELLED_NOTE };
+        }
+        return next;
+      });
+    }
+    stop();
+  }, [conversationId, stop]);
+
   // Switching or starting a conversation: end any reply still streaming in,
   // then clear the thread.
   const reset = useCallback((initialMessages = []) => {
@@ -170,5 +200,5 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
     setError(null);
   }, [stop]);
 
-  return { messages, isStreaming, error, send, stop, reset };
+  return { messages, isStreaming, error, send, stop, cancel, reset };
 }

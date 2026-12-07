@@ -130,6 +130,14 @@ export async function createConversation(title, patientProfile) {
   return res.json();
 }
 
+/** Asks the server to stop the answer being written for a consultation. */
+export async function stopTurn(conversationId) {
+  const res = await authFetch(`/api/conversations/${conversationId}/stop`, { method: "POST" });
+  if (!res.ok) throw new Error(`failed to stop: ${res.status}`);
+  const body = await res.json().catch(() => ({}));
+  return Boolean(body.stopping);
+}
+
 /** Deletes one of the user's own consultations and its messages. */
 export async function deleteConversation(conversationId) {
   const res = await authFetch(`/api/conversations/${conversationId}`, { method: "DELETE" });

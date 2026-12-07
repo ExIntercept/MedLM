@@ -434,6 +434,14 @@ def _delete_conversation_rows(db: Session, conv: Conversation) -> None:
     db.delete(conv)
 
 
+@app.post("/api/conversations/{conversation_id}/stop")
+def stop_turn(conversation_id: int, current_user: ApiUser = Depends(get_current_user),
+              db: Session = Depends(get_db_session)):
+    """Ask the answer being written for this consultation to stop."""
+    _get_owned_conversation(db, conversation_id, current_user.id)
+    return {"stopping": _request_stop(conversation_id)}
+
+
 @app.delete("/api/conversations/{conversation_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_conversation(conversation_id: int, current_user: ApiUser = Depends(get_current_user),
                         db: Session = Depends(get_db_session)):
@@ -602,6 +610,30 @@ def _set_pending(conversation_id: int, text: Optional[str]) -> None:
 def _release_turn(conversation_id: int) -> None:
     with _active_turns_lock:
         _active_turns.discard(conversation_id)
+        _stop_requested.discard(conversation_id)
+
+
+# Stop: the running turn checks this at its next stage boundary (every progress
+# event), then saves the question with a "stopped" note instead of an answer.
+_stop_requested: set = set()
+STOPPED_MESSAGE = "_You stopped this answer._"
+
+
+class TurnStopped(Exception):
+    """Raised inside a turn when its user pressed Stop."""
+
+
+def _request_stop(conversation_id: int) -> bool:
+    with _active_turns_lock:
+        if conversation_id not in _active_turns:
+            return False
+        _stop_requested.add(conversation_id)
+        return True
+
+
+def _stop_wanted(conversation_id: int) -> bool:
+    with _active_turns_lock:
+        return conversation_id in _stop_requested
 
 
 MODEL_UNAVAILABLE_MESSAGE = (
@@ -633,6 +665,8 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
     internal_ok = role != "patient"
 
     def on_event(event, data):
+        if _stop_wanted(conversation_id):
+            raise TurnStopped()
         # The server sends the merged record itself once the turn is screened.
         if event == "profile_update":
             return
@@ -713,6 +747,14 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
                 conversation_id=conversation_id, mode=req.mode, message=req.message,
             ))
             sink.put({"event": "done", "data": done if internal_ok else _patient_done_payload(done)})
+        except TurnStopped:
+            try:
+                question = req.message + ("\n\n_[image attached]_" if req.image else "")
+                _save_message(db, conversation_id, "user", question)
+                _save_message(db, conversation_id, "assistant", STOPPED_MESSAGE, meta={"status": "STOPPED"})
+            except Exception as exc:  # noqa: BLE001 - the stop itself must still end the turn
+                logging.getLogger(__name__).warning("could not save stopped turn: %s", exc)
+            sink.put({"event": "stopped", "data": {"message": STOPPED_MESSAGE}})
         except Exception as exc:
             logging.getLogger(__name__).exception("chat turn failed (conversation %s)", conversation_id)
             sink.put({"event": "error", "data": _user_facing_error(exc, internal_ok)})

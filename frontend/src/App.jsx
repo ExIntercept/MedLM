@@ -106,7 +106,7 @@ function Workspace() {
     if (activeTab === "consultation") refreshVisionSupport();
   }, [activeTab, refreshVisionSupport]);
 
-  const { messages, isStreaming, error, send, stop, reset } = useChatStream({
+  const { messages, isStreaming, error, send, stop, cancel, reset } = useChatStream({
     conversationId,
     onConversationId: (id) => {
       setConversationId(id);
@@ -303,7 +303,7 @@ function Workspace() {
               <div data-tour="chat-input" className="mx-auto w-full max-w-3xl">
                 <ChatInput
                   onSend={handleSend}
-                  onStop={stop}
+                  onStop={cancel}
                   disabled={isStreaming}
                   isStreaming={isStreaming}
                   supportsVision={supportsVision}
