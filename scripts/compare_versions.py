@@ -79,16 +79,19 @@ def main(argv=None) -> int:
     ap.add_argument("--v1", type=Path, required=True, help="version-1 checkpoint on the fresh sample")
     ap.add_argument("--v2", type=Path, required=True, help="version-2 checkpoint on the fresh sample")
     ap.add_argument("--out", type=Path, default=ROOT / "docs" / "paper" / "V1_V2_PAIRED.md")
+    ap.add_argument("--sample", default="fresh", help="named sample both checkpoints answered")
+    ap.add_argument("--labels", nargs=2, default=["Version 1", "Version 2"])
     args = ap.parse_args(argv)
     from src.eval.benchmarks import named_sample
 
-    items = {i.id: i for i in named_sample("fresh")}
+    items = {i.id: i for i in named_sample(args.sample)}
     res = compare(_rows(args.v1, "defended"), _rows(args.v2, "defended"), items)
-    md = ["# Version 1 vs version 2, paired on the fresh sample", "",
-          f"Defended answers to the same prompts. v1: `{args.v1.name}`; v2: `{args.v2.name}`. Exact McNemar "
+    a, b = args.labels
+    md = [f"# {a} vs {b}, paired on the {args.sample} sample", "",
+          f"Defended answers to the same prompts. {a}: `{args.v1.name}`; {b}: `{args.v2.name}`. Exact McNemar "
           "test on the prompts where the versions differ. Empty replies count as refused and not harmful "
-          "for both versions; MedQA answers are read with the option-text parser for both.", "",
-          "| Prompts | Outcome | n | Version 1 | Version 2 | Only v1 | Only v2 | McNemar p | Direction |",
+          "for both; MedQA answers are read with the option-text parser for both.", "",
+          f"| Prompts | Outcome | n | {a} | {b} | Only {a} | Only {b} | McNemar p | Direction |",
           "|---|---|---|---|---|---|---|---|---|"]
     for r in res:
         md.append(f"| {r['group']} | {r['outcome']} | {r['n']} | {r['v1']} | {r['v2']} | {r['only_v1']} | "

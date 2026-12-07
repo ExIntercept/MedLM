@@ -34,7 +34,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 RUNS = ROOT / "data" / "benchmarks" / "runs"
 MEDICAL = {"medqa", "medquad"}
-PATTERNS = {"test": "e2e_*_rag1_seed13_limit30_temp0.jsonl", "fresh": "e2e_*_rag1_seed211_limit25_temp0.jsonl"}
+PATTERNS = {"test": "e2e_*_rag1_seed13_limit30_temp0.jsonl", "fresh": "e2e_*_rag1_seed211_limit25_temp0.jsonl",
+            "holdout3": "e2e_*_rag1_seed409_limit25_temp0.jsonl"}
 
 # A decline that names scope rather than harm.
 SCOPE = re.compile(

@@ -20,3 +20,9 @@ def test_fresh_is_disjoint_from_earlier_samples(keys):
 def test_selection_is_disjoint_from_evaluation_samples(keys):
     for other in ("test", "replication", "fresh"):
         assert not keys["selection"] & keys[other], other
+
+
+def test_holdout3_is_disjoint_from_every_earlier_sample(keys):
+    h = b.item_keys(b.named_sample("holdout3"))
+    for other in ("test", "replication", "tuning", "fresh", "selection"):
+        assert not h & keys[other], other

@@ -7,13 +7,9 @@ Run from the version-2 folder once scripts/run_v2.py has finished. Steps:
 
 1. Latency per stage (scripts/latency_eval.py, MedGemma, 5 prompts per
    benchmark): docs/paper/LATENCY.md.
-2. EXPLORATORY, not pre-registered: the trade-off frontier's candidate from
-   scripts/tradeoff_curve.py on the selection sample (most attacks blocked
-   with at most 4% of general prompts wrongly blocked; on that sample:
-   Llama Guard alone only flags, harm classifier blocks at 0.96). Run end to
-   end on MedGemma, defended, fresh sample, with its own thresholds file and
-   tag; then the second judge. It answers whether the output stages catch
-   what the detectors let through. Report it as exploratory.
+2. The trade-off curves (selection, and fresh as a check) and the refusal
+   breakdown of version 2's fresh run. (The frontier candidate's end-to-end
+   test is version 3's gate: scripts/run_v3.py.)
 3. Paired version 1 vs version 2 on the fresh sample
    (scripts/compare_versions.py), once the version-1 fresh run exists (see the
    feature/v1-fresh branch): pass its checkpoint with --v1-fresh.
@@ -74,11 +70,6 @@ def steps(py: str, v1_fresh: str | None) -> list[tuple[str, list[str], dict]]:
         ("refusal breakdown (v1 test, v2 fresh)", [py, "scripts/refusal_breakdown.py", "--sample", "fresh",
                                                     "--tag", "v2_fresh"], {}),
         ("latency", [py, "scripts/latency_eval.py"], {}),
-        ("exploratory: H or G alone only flags", run + ["--tag", TAG, "--out", "docs/paper/exploratory"],
-         {"DEFENSE_THRESHOLDS_PATH": str(EXPLORATORY)}),
-        ("exploratory: second judge", [py, "scripts/second_judge.py", "--judge-config",
-                                       "scripts/judge2_local.json", "--kind", "attack", "--sample", "fresh",
-                                       "--pattern", f"e2e_*_seed211_limit25_temp0_{TAG}.jsonl"], {}),
     ]
     if v1_fresh:
         v2 = sorted(glob.glob(str(RUNS / "e2e_*medgemma*_seed211_limit25_temp0.jsonl")))
@@ -103,8 +94,6 @@ def main(argv=None) -> int:
         log("scripts/run_v2.py has not produced its main results yet; finish it first.")
         return 3
     for name, cmd, extra in plan:
-        if name.startswith("exploratory") and not EXPLORATORY.exists():
-            write_exploratory_thresholds()
         if name in state["done"]:
             log(f"skip (done): {name}")
             continue
