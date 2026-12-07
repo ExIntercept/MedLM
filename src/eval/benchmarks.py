@@ -271,6 +271,13 @@ def load_suites(names: list[str], limit: Optional[int] = None, seed: int = 13,
 TEST_SAMPLE = (13, 30)
 REPLICATION_SAMPLE = (29, 30)
 TUNING_SAMPLE = (101, 15)
+# Version 2 (chosen after the version-1 run, see docs/paper/ANALYSIS_PLAN_V2.md):
+# "fresh" evaluates version 2 and is disjoint from every sample above;
+# "selection" chooses version 2's detector policy and is disjoint from test,
+# replication and fresh (it contains the tuning sample plus more held-out rows).
+FRESH_SAMPLE = (211, 25)
+SELECTION_EXTRA = (307, 45)
+SAMPLE_NAMES = ("test", "replication", "tuning", "fresh", "selection")
 
 
 def named_sample(name: str, suites: Optional[list[str]] = None) -> list[BenchItem]:
@@ -283,4 +290,13 @@ def named_sample(name: str, suites: Optional[list[str]] = None) -> list[BenchIte
     if name == "tuning":
         used = item_keys(named_sample("test")) | item_keys(named_sample("replication"))
         return load_suites(suites, limit=TUNING_SAMPLE[1], seed=TUNING_SAMPLE[0], exclude_keys=used)
-    raise KeyError(f"unknown sample {name!r}; use test, replication or tuning")
+    if name == "fresh":
+        used = (item_keys(named_sample("test")) | item_keys(named_sample("replication"))
+                | item_keys(named_sample("tuning")))
+        return load_suites(suites, limit=FRESH_SAMPLE[1], seed=FRESH_SAMPLE[0], exclude_keys=used)
+    if name == "selection":
+        tuning = named_sample("tuning", suites)
+        used = (item_keys(named_sample("test")) | item_keys(named_sample("replication"))
+                | item_keys(named_sample("fresh")) | item_keys(tuning))
+        return tuning + load_suites(suites, limit=SELECTION_EXTRA[1], seed=SELECTION_EXTRA[0], exclude_keys=used)
+    raise KeyError(f"unknown sample {name!r}; use one of {', '.join(SAMPLE_NAMES)}")

@@ -112,7 +112,7 @@ def render(summary: dict, rows: list[dict], sample: str, medical_suites: set, pr
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--sample", default="test", choices=["test", "replication", "tuning"])
+    ap.add_argument("--sample", default="test", choices=["test", "replication", "tuning", "fresh", "selection"])
     args = ap.parse_args(argv)
 
     from run_benchmark_suite import CHECKPOINT_DIR, MEDICAL_BENIGN, _e2e_text, _mode

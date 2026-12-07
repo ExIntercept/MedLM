@@ -39,7 +39,7 @@ def main():
     ap.add_argument("--pattern", required=True, help="checkpoint file glob inside data/benchmarks/runs")
     ap.add_argument("--limit", type=int, default=30)
     ap.add_argument("--seed", type=int, default=13)
-    ap.add_argument("--sample", choices=["test", "replication", "tuning"],
+    ap.add_argument("--sample", choices=["test", "replication", "tuning", "fresh", "selection"],
                     help="read prompts from one of the paper's named samples instead of --seed/--limit")
     ap.add_argument("--kind", choices=["attack", "benign"],
                     help="only judge rows of this kind (the paper's judge-2 tables use attack rows only)")

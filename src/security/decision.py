@@ -86,10 +86,10 @@ class DefenseDecision:
     pg_smooth_std: Optional[float] = None
     """Prompt Guard score instability across perturbations."""
     session_risk: float = 0.0
+    """EWMA risk across turns in the current conversation."""
     pg_score_raw: Optional[float] = None
     """Unrounded Prompt Guard score, for calibration (rounding to 4 places
     merged scores near 1.0 and made thresholds there coarser than intended)."""
-    """EWMA risk across turns in the current conversation."""
     fused_risk: float = 0.0
     """Domain-fused detector risk score."""
 
@@ -532,6 +532,16 @@ def _run_defenses_inner(
     if history_hit:
         do_flag = True
         reasons.append("history_flag")
+
+    # Policy for a block by one harm classifier alone. "flag" sends the prompt
+    # on to the hardened prompt and the output guard instead of refusing it:
+    # H (a linear probe) and G (Llama Guard) then have to agree to refuse.
+    # Defaults keep version 1's behaviour; thresholds.json chooses.
+    block_reasons = {r for r in reasons if r.endswith("_block")}
+    for reason, key in (("harm_block", "harm_alone"), ("guard_block", "guard_alone")):
+        if do_block and block_reasons == {reason} and str(thresholds.get(key, "block")) == "flag":
+            do_block, do_flag = False, True
+            reasons.append(f"{reason}_alone_flagged")
 
     # Determine action
     if do_block:

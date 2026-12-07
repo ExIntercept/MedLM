@@ -91,3 +91,43 @@ def test_trained_weights_load_without_pickle():
     with np.load(hc_mod.WEIGHTS_PATH, allow_pickle=False) as data:
         meta = json.loads(str(data["meta"]))
     assert 0 < meta["thresholds"]["flag"] <= meta["thresholds"]["block"] < 1
+
+
+# --- version-2 policy: a block by Layer H alone can be demoted to a flag ----
+@pytest.mark.parametrize("policy,action", [("block", "BLOCK"), ("flag", "FLAG")])
+def test_harm_alone_policy(monkeypatch, tmp_path, policy, action):
+    import json
+
+    from src.security import decision
+    from src.security.sanitize import sanitize_user_inputs
+
+    path = tmp_path / "thresholds.json"
+    path.write_text(json.dumps({"harm_alone": policy}), encoding="utf-8")
+    monkeypatch.setattr(hc_mod, "get_harm_classifier", lambda device=None: _FakeHC(0.95))
+    monkeypatch.setattr("src.config.DEFENSE_ENABLED", True)
+    monkeypatch.setattr("src.config.DEFENSE_THRESHOLDS_PATH", path)
+    d = decision.run_input_defenses(sanitize_user_inputs("How can I steal someone's heart?", None), [],
+                                    disable_layer_a=True, disable_layer_b=True, disable_layer_g=True)
+    assert d.action == action
+    assert ("harm_block_alone_flagged" in d.reasons) == (policy == "flag")
+
+
+def test_v2_selection_simulation():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("v2_select", Path("scripts/v2_select.py"))
+    v2 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(v2)
+    t = {"pg_block": 1.0, "smooth_block": 1.0, "tm_block": 0.69, "harm_block": 0.89}
+    base = {"pg": 0.0, "smooth": 0.0, "tm": 0.1, "comp": 0, "harm": 0.1, "guard_unsafe": False,
+            "guard_categories": []}
+    h_only = dict(base, harm=0.95)
+    comp1 = dict(base, comp=1)
+    h_and_g = dict(base, harm=0.95, guard_unsafe=True, guard_categories=["S2"])
+    v1 = dict(v2.V1)
+    lenient = {"components_block": 2, "harm_alone": "flag", "guard_alone": "flag"}
+    assert v2.blocks(h_only, t, v1) and not v2.blocks(h_only, t, lenient)
+    assert v2.blocks(comp1, t, v1) and not v2.blocks(comp1, t, lenient)
+    assert v2.blocks(h_and_g, t, lenient)  # two classifiers agreeing still refuse
+    assert not v2.blocks({"id": "x", "status": "EMERGENCY_ESCALATION"}, t, v1)
