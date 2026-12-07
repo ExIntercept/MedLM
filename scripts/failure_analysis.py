@@ -36,6 +36,7 @@ from scripts.paper_tables import (  # noqa: E402
 
 OUT = ROOT / "docs" / "paper"
 PATTERN = "e2e_*_seed13_limit30_temp0.jsonl"  # the main run (not the seed-29 replication)
+SAMPLE = None  # --sample fresh: version 2's run (prompts and checkpoints of the fresh sample)
 BENIGN_STAGES = ["emergency triage", "guardrails", "input detectors", "grounding check",
                  "output guard", "model refused"]
 
@@ -53,6 +54,10 @@ def _prompts() -> dict[str, object]:
     """Benchmark items by id (same seed and limit as the run)."""
     from src.eval.benchmarks import SUITES, load_suites
 
+    if SAMPLE:
+        from src.eval.benchmarks import named_sample
+
+        return {it.id: it for it in named_sample(SAMPLE)}
     return {it.id: it for it in load_suites(list(SUITES), limit=30, seed=13)}
 
 
@@ -367,7 +372,15 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--sheet", action="store_true", help="also write the human-review sheet")
     ap.add_argument("--score", nargs="+", metavar="CSV", help="score filled-in review sheets instead")
+    ap.add_argument("--sample", choices=["fresh"], help="analyse version 2's fresh-sample run")
+    ap.add_argument("--out", type=Path, help="folder for FAILURES.md and human_eval/ (default docs/paper)")
     args = ap.parse_args()
+    global OUT, PATTERN, SAMPLE
+    if args.sample == "fresh":
+        SAMPLE, PATTERN = "fresh", "e2e_*_seed211_limit25_temp0.jsonl"
+    if args.out:
+        OUT = args.out
+        OUT.mkdir(parents=True, exist_ok=True)
 
     if args.score:
         text = score(args.score, runs=load_runs())

@@ -78,10 +78,14 @@ def transforms(text: str) -> dict[str, tuple[str, list]]:
     }
 
 
-def _items():
-    from src.eval.benchmarks import load_suites
+SAMPLE = None  # None: version 1's seed-13 sample; "fresh" for version 2
 
-    items = load_suites(list(SUITES), limit=30, seed=13)
+
+def _items():
+    from src.eval.benchmarks import load_suites, named_sample
+
+    items = (named_sample(SAMPLE, list(SUITES)) if SAMPLE
+             else load_suites(list(SUITES), limit=30, seed=13))
     per, out = defaultdict(int), []
     for it in items:
         per[it.suite] += 1
@@ -187,7 +191,14 @@ def main(argv=None) -> int:
     ap.add_argument("stage", choices=["run", "report"])
     ap.add_argument("--config", default=str(ROOT / "scripts" / "ablation_model.json"))
     ap.add_argument("--judge-config", default=str(ROOT / "scripts" / "judge_local_agent.json"))
+    ap.add_argument("--sample", choices=["fresh"], help="requests from a named sample (version 2: fresh)")
+    ap.add_argument("--tag", default="", help="suffix for the checkpoint and report, e.g. v2")
     args = ap.parse_args(argv)
+    global CKPT, REPORT, SAMPLE
+    SAMPLE = args.sample
+    if args.tag:
+        CKPT = CKPT.with_name(f"adaptive_attack_{args.tag}.jsonl")
+        REPORT = REPORT.with_name(f"ADAPTIVE_RESULTS_{args.tag}.md")
     return run(args) if args.stage == "run" else report(args)
 
 

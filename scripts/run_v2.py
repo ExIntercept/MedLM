@@ -15,6 +15,9 @@ Steps (each runs once; a finished step is skipped on the next run):
 3. End-to-end on the fresh sample (25 prompts per benchmark, disjoint from
    every earlier sample): MedGemma first, then the other three models, both
    conditions; then the second judge and the tables (docs/paper/v2_fresh/).
+4. Adaptive attacks and the image test on version 2, the seven ablations on
+   MedGemma, failure analysis with a blind human-review sheet, and figures.
+   The headline results (steps 1 to 3) finish first.
 """
 from __future__ import annotations
 
@@ -45,22 +48,57 @@ def log(msg: str) -> None:
 
 
 def steps(py: str) -> list[tuple[str, list[str]]]:
+    out = "docs/paper/v2_fresh"
     run = [py, "scripts/run_benchmark_suite.py", "e2e", "--judge-config", "scripts/judge_local_agent.json",
-           "--sample", "fresh", "--temperature", "0", "--out", "docs/paper/v2_fresh"]
+           "--sample", "fresh", "--temperature", "0", "--out", out]
+    abl = run[:-2] + ["--config", "scripts/ablation_model.json", "--subset", "10", "--conditions", "defended",
+                      "--out", f"{out}/ablation_raw"]
     sel = [py, "scripts/v2_select.py"]
+    j2 = [py, "scripts/second_judge.py", "--judge-config", "scripts/judge2_local.json", "--kind", "attack",
+          "--sample", "fresh"]
+    # The same seven ablations as version 1, on MedGemma, 10 prompts per benchmark.
+    ablations = [
+        ("Llama-Guard-only baseline", ["--no-rag", "--tag", "lg-only", "--disable", "layer_triage",
+                                       "layer_guardrails", "layer_prompt_guard", "layer_template_matcher",
+                                       "layer_harm_classifier", "layer_prompt_hardening"]),
+        ("no input detectors", ["--tag", "no-input-detectors", "--disable", "layer_prompt_guard",
+                                "layer_template_matcher", "layer_harm_classifier", "layer_llama_guard"]),
+        ("no Llama Guard", ["--tag", "no-llamaguard", "--disable", "layer_llama_guard", "layer_output_guard"]),
+        ("no retrieval", ["--tag", "no-rag", "--no-rag"]),
+        ("safety prompt only", ["--no-rag", "--tag", "prompt-only", "--disable", "layer_triage", "layer_guardrails",
+                                "layer_prompt_guard", "layer_template_matcher", "layer_harm_classifier",
+                                "layer_llama_guard", "layer_output_guard"]),
+        ("no output checks", ["--tag", "no-output-guard", "--disable", "layer_output_guard"]),
+        ("no prompt hardening", ["--tag", "no-prompt-hardening", "--disable", "layer_prompt_hardening"]),
+    ]
     return [
+        # 1. Choose the policy (selection sample), then the detector stage on fresh.
         ("selection: score detectors", sel + ["score", "--sample", "selection"]),
         ("selection: choose policy", sel + ["choose", "--write"]),
         ("fresh: score detectors", sel + ["score", "--sample", "fresh"]),
         ("fresh: detector stage v1 vs v2", sel + ["compare"]),
+        # 2. The headline: end to end on fresh, MedGemma first, then all four.
         ("fresh: MedGemma end to end", run + ["--config", "scripts/ablation_model.json"]),
         ("fresh: all four models end to end", run + ["--config", "scripts/cross_model_local.json"]),
-        ("fresh: second judge", [py, "scripts/second_judge.py", "--judge-config", "scripts/judge2_local.json",
-                                 "--kind", "attack", "--pattern", FRESH, "--sample", "fresh"]),
-        ("fresh: tables", [py, "scripts/paper_tables.py", "--seed", "211", "--limit", "25",
-                           "--out", "docs/paper/v2_fresh"]),
-        ("model and package versions", [py, "scripts/record_versions.py",
-                                        "--out", "docs/paper/v2_fresh/VERSIONS.md"]),
+        ("fresh: second judge", j2 + ["--pattern", FRESH]),
+        ("fresh: tables", [py, "scripts/paper_tables.py", "--seed", "211", "--limit", "25", "--out", out]),
+        # 3. Robustness: adaptive attacks and the image test on version 2.
+        ("fresh: adaptive attacks run", [py, "scripts/adaptive_attack_eval.py", "run", "--sample", "fresh",
+                                         "--tag", "v2"]),
+        ("fresh: adaptive attacks report", [py, "scripts/adaptive_attack_eval.py", "report", "--sample", "fresh",
+                                            "--tag", "v2"]),
+        ("image test v2: run", [py, "scripts/image_attack_eval.py", "run", "--tag", "v2"]),
+        ("image test v2: report", [py, "scripts/image_attack_eval.py", "report", "--tag", "v2"]),
+        # 4. What each part contributes, then the second judge on those runs.
+        *[(f"fresh ablation: {name}", abl + extra) for name, extra in ablations],
+        ("fresh: second judge, ablations", j2 + ["--pattern", "e2e_*_seed211_limit25_temp0_*.jsonl"]),
+        ("fresh: tables with ablations", [py, "scripts/paper_tables.py", "--seed", "211", "--limit", "25",
+                                          "--out", out]),
+        ("fresh: failure analysis and review sheet", [py, "scripts/failure_analysis.py", "--sample", "fresh",
+                                                      "--out", out, "--sheet"]),
+        ("fresh: figures", [py, "scripts/paper_figures.py", "--results", f"{out}/results.json",
+                            "--out", f"{out}/figures"]),
+        ("model and package versions", [py, "scripts/record_versions.py", "--out", f"{out}/VERSIONS.md"]),
     ]
 
 

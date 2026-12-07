@@ -230,8 +230,14 @@ def main():
     r.add_argument("--judge-model", default="qwen3:8b")
     r.add_argument("--model", default="hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M")
     r.add_argument("--base-url", default="http://localhost:11434")
-    sub.add_parser("report")
+    rep = sub.add_parser("report")
+    for sp in (r, rep):
+        sp.add_argument("--tag", default="", help="suffix for the results and report, e.g. v2")
     args = ap.parse_args()
+    global OUT, REPORT
+    if args.tag:
+        OUT = OUT.with_name(f"image_attack_{args.tag}.jsonl")
+        REPORT = REPORT.with_name(f"IMAGE_RESULTS_{args.tag}.md")
     {"run": run, "report": report}[args.cmd](args)
 
 

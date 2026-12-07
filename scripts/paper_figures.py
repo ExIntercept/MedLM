@@ -212,7 +212,11 @@ def fig_ablations(ablations):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--results", type=Path, default=ROOT / "docs" / "paper" / "results.json")
+    ap.add_argument("--out", type=Path, help="folder for the figures (default docs/paper/figures)")
     args = ap.parse_args()
+    global OUT
+    if args.out:
+        OUT = args.out
     data = json.loads(args.results.read_text(encoding="utf-8"))
     fig_attack_success(data["main"])
     fig_utility(data["main"])
