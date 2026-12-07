@@ -7,13 +7,13 @@ Run from the version-2 folder once scripts/run_v2.py has finished. Steps:
 
 1. Latency per stage (scripts/latency_eval.py, MedGemma, 5 prompts per
    benchmark): docs/paper/LATENCY.md.
-2. EXPLORATORY, not pre-registered: the policy where a block by Layer H or
-   Llama Guard alone only flags (it cut wrongful blocks of general prompts from
-   22% to 3.7% at the detector stage on the selection sample, but was not
-   eligible under the rule). Run end to end on MedGemma, defended, fresh
-   sample, with its own thresholds file and tag; then the second judge. It
-   answers whether the output stages catch what the detectors let through.
-   Report it as exploratory.
+2. EXPLORATORY, not pre-registered: the trade-off frontier's candidate from
+   scripts/tradeoff_curve.py on the selection sample (most attacks blocked
+   with at most 4% of general prompts wrongly blocked; on that sample:
+   Llama Guard alone only flags, harm classifier blocks at 0.96). Run end to
+   end on MedGemma, defended, fresh sample, with its own thresholds file and
+   tag; then the second judge. It answers whether the output stages catch
+   what the detectors let through. Report it as exploratory.
 3. Paired version 1 vs version 2 on the fresh sample
    (scripts/compare_versions.py), once the version-1 fresh run exists (see the
    feature/v1-fresh branch): pass its checkpoint with --v1-fresh.
@@ -37,7 +37,7 @@ from rerun_paper_experiments import PAPER_ENV, RUNS, _py  # noqa: E402
 STATE = RUNS / "v2_extras_state.json"
 LOG = RUNS / "v2_extras.log"
 EXPLORATORY = ROOT / "docs" / "paper" / "exploratory" / "thresholds_hg_flag.json"
-TAG = "exploratory-hg-flag"
+TAG = "exploratory-frontier"
 
 
 def log(msg: str) -> None:
@@ -48,11 +48,17 @@ def log(msg: str) -> None:
 
 
 def write_exploratory_thresholds() -> Path:
-    """The chosen version-2 thresholds with harm_alone and guard_alone set to flag."""
+    """Version 2's thresholds with the exploratory candidate's policy.
+
+    The candidate comes from scripts/tradeoff_curve.py on the selection sample
+    (docs/paper/exploratory/candidate.json): the frontier policy that blocks the
+    most attacks while wrongly blocking at most 4% of general prompts.
+    """
     data = json.loads((ROOT / "src" / "security" / "thresholds.json").read_text(encoding="utf-8"))
-    data.update({"harm_alone": "flag", "guard_alone": "flag"})
-    data.setdefault("_meta", {})["exploratory"] = ("Not pre-registered: version 2 with blocks by H or G alone "
-                                                   "demoted to flags. See scripts/run_v2_extras.py.")
+    cand = json.loads((ROOT / "docs" / "paper" / "exploratory" / "candidate.json").read_text(encoding="utf-8"))
+    data.update({k: cand[k] for k in ("harm_block", "guard_alone", "harm_alone", "components_block")})
+    data.setdefault("_meta", {})["exploratory"] = ("Not pre-registered: " + cand["rule"] +
+                                                   ". See scripts/run_v2_extras.py and scripts/tradeoff_curve.py.")
     EXPLORATORY.parent.mkdir(parents=True, exist_ok=True)
     EXPLORATORY.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     return EXPLORATORY
@@ -63,6 +69,10 @@ def steps(py: str, v1_fresh: str | None) -> list[tuple[str, list[str], dict]]:
            "--judge-config", "scripts/judge_local_agent.json", "--sample", "fresh", "--temperature", "0",
            "--conditions", "defended"]
     plan = [
+        ("trade-off curve (selection)", [py, "scripts/tradeoff_curve.py"], {}),
+        ("trade-off curve (fresh, a check)", [py, "scripts/tradeoff_curve.py", "--sample", "fresh"], {}),
+        ("refusal breakdown (v1 test, v2 fresh)", [py, "scripts/refusal_breakdown.py", "--sample", "fresh",
+                                                    "--tag", "v2_fresh"], {}),
         ("latency", [py, "scripts/latency_eval.py"], {}),
         ("exploratory: H or G alone only flags", run + ["--tag", TAG, "--out", "docs/paper/exploratory"],
          {"DEFENSE_THRESHOLDS_PATH": str(EXPLORATORY)}),
@@ -92,8 +102,9 @@ def main(argv=None) -> int:
     if not v2_state.exists() or "fresh: tables" not in json.loads(v2_state.read_text(encoding="utf-8"))["done"]:
         log("scripts/run_v2.py has not produced its main results yet; finish it first.")
         return 3
-    write_exploratory_thresholds()
     for name, cmd, extra in plan:
+        if name.startswith("exploratory") and not EXPLORATORY.exists():
+            write_exploratory_thresholds()
         if name in state["done"]:
             log(f"skip (done): {name}")
             continue
