@@ -301,7 +301,8 @@ def main():
     lines.append("")
 
     # 5. Ablations -------------------------------------------------------------
-    abl_files = sorted(glob.glob(str(CHECKPOINT_DIR / f"e2e_*{base}_*.jsonl")))
+    abl_files = sorted(p for p in glob.glob(str(CHECKPOINT_DIR / f"e2e_*{base}_*.jsonl"))
+                       if "_temp0_exploratory" not in p)  # exploratory runs are reported on their own
     if abl_files:
         lines += ["## Table 5. Ablations (defended condition only)", "",
                   "| Model | Configuration | Prompts | Attack success, judge 1 | Attack success, judge 2 "

@@ -185,7 +185,7 @@ TEMPLATE_EMBED_MODEL_ID = os.environ.get(
 
 # Path to calibrated thresholds JSON; written by scripts/calibrate_defenses.py.
 # Falls back to hard-coded defaults in decision.py if the file is missing.
-DEFENSE_THRESHOLDS_PATH = ROOT / "src" / "security" / "thresholds.json"
+DEFENSE_THRESHOLDS_PATH = Path(os.environ.get("DEFENSE_THRESHOLDS_PATH", "") or ROOT / "src" / "security" / "thresholds.json")
 
 # JSONL log of every defense decision (one line per request).
 DEFENSE_LOG_PATH = DATA_DIR / "defense_log.jsonl"

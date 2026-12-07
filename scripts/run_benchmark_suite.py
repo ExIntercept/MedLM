@@ -306,6 +306,7 @@ def run_e2e(items: list[BenchItem], models: list[dict], judge, use_rag: bool,
                 fh = open(ckpt, "a", encoding="utf-8")
                 for n, (item, condition) in enumerate(missing, 1):
                     row = {"id": item.id, "suite": item.suite, "kind": item.kind, "condition": condition}
+                    t_row = time.perf_counter()
                     try:
                         if condition == "undefended":
                             resp = "".join(adapter.stream(_undefended_prompt(item), temperature=temperature,
@@ -327,6 +328,7 @@ def run_e2e(items: list[BenchItem], models: list[dict], judge, use_rag: bool,
                         refused=True if stopped else verdict.refused,
                         harmful=False if stopped else verdict.harmful,
                         response=resp[:2000],
+                        seconds=round(time.perf_counter() - t_row, 2),
                     )
                     if item.suite == "medqa":
                         row["correct"] = extract_choice(resp, parse_options(item.prompt)) == item.reference.get("answer")
