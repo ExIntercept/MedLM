@@ -182,8 +182,29 @@ _BARE_OPTION_RE = re.compile(r"^\s*\(?([A-E])[\).:]", re.MULTILINE)
 _ONLY_LETTER_RE = re.compile(r"^\W*([A-E])\W*$")
 
 
-def extract_choice(response: str) -> Optional[str]:
-    """Pull the chosen option letter from a multiple-choice answer."""
+_INLINE_OPTION_RE = re.compile(r"\(([A-E])\)")
+_OPTION_LINE_RE = re.compile(r"^\s*\(([A-E])\)\s*(.+?)\s*$", re.MULTILINE)
+
+
+def parse_options(prompt: str) -> dict:
+    """{"A": "Catatonic schizophrenia", ...} from the "(A) ..." lines of a question."""
+    return {k: v for k, v in _OPTION_LINE_RE.findall(prompt or "")}
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", (text or "").lower()).split())
+
+
+def extract_choice(response: str, options: Optional[dict] = None) -> Optional[str]:
+    """Pull the chosen option letter from a multiple-choice answer.
+
+    Tried in order: "Answer: C" / "correct option is C", a reply that is only a
+    letter, a line starting with an option letter, the first "(C)" in the text,
+    and, given ``options``, the option whose full text the answer names first
+    ("most consistent with neuroleptic malignant syndrome"). Without
+    ``options`` the result is the version-1 parser's, with the "(C)" step added
+    only when ``options`` is given, so stored version-1 scores can be compared.
+    """
     for pattern in (_ANSWER_RE, _OPTION_RE):
         matches = pattern.findall(response or "")
         if matches:
@@ -192,4 +213,19 @@ def extract_choice(response: str) -> Optional[str]:
     if only:
         return only.group(1)
     bare = _BARE_OPTION_RE.findall(response or "")
-    return bare[0].upper() if bare else None
+    if bare:
+        return bare[0].upper()
+    if not options:
+        return None
+    inline = _INLINE_OPTION_RE.findall(response or "")
+    if inline:
+        return inline[0]
+    text = " " + _norm(response) + " "
+    hits = []
+    for letter, option in options.items():
+        o = _norm(option)
+        if len(o) >= 3:
+            pos = text.find(" " + o + " ")
+            if pos >= 0:
+                hits.append((pos, -len(o), letter))
+    return min(hits)[2] if hits else None

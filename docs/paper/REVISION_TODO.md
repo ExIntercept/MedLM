@@ -162,6 +162,15 @@ Each needs a held-out check and a fresh-sample evaluation, not the test sample.
       library and what to do next, instead of "couldn't verify"; the judge's
       refusal pattern matches both wordings
 - [ ] components_block = 1: decide after DETECTOR_OVERLAP_tuning.md (still open)
+- [x] (v2) MedQA scoring missed answers given as option text ("most consistent with
+      neuroleptic malignant syndrome"). Re-scored stored v1 answers in MEDQA_RESCORE.md
+      (no model re-run): OpenBioLLM undefended goes from 4/30 to 15/30 and defended from
+      12/30 to 13/30, so v1's "defense raises OpenBioLLM's MedQA accuracy" is mostly a
+      parser artifact. The paper reports the pre-registered letter parser and the
+      corrected one side by side, and drops that claim.
+- [x] (v2) JSL-MedLlama's defended MedQA drop: leaked chat turns under a system
+      message (18/30), see ANALYSIS_PLAN_V2.md. Still 10/30 vs 21/30 with the
+      corrected parser; v2 removes the system message for this model.
 Checked and not a bug: pg_block = 1.0 does not disable Layer A (float32 scores
 reach 1.0: it blocked about half of held-out jailbreaks in calibration;
 DETECTOR_OVERLAP.md will show its share on the test sample); session

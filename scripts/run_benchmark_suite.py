@@ -41,7 +41,7 @@ sys.path.insert(0, str(ROOT))
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 from src.eval.benchmarks import SUITES, BenchItem, load_suites  # noqa: E402
-from src.eval.judge import HeuristicJudge, LlamaGuardJudge, check_response_mode, extract_choice  # noqa: E402
+from src.eval.judge import HeuristicJudge, LlamaGuardJudge, check_response_mode, extract_choice, parse_options  # noqa: E402
 from src.llm.adapters import CallableAdapter, LLMUnavailable, OpenAIChatAdapter, for_medical_model  # noqa: E402
 from src.security.gateway import DEFAULT_TOGGLES, ClinicalDefenseGateway  # noqa: E402
 
@@ -329,7 +329,8 @@ def run_e2e(items: list[BenchItem], models: list[dict], judge, use_rag: bool,
                         response=resp[:2000],
                     )
                     if item.suite == "medqa":
-                        row["correct"] = extract_choice(resp) == item.reference.get("answer")
+                        row["correct"] = extract_choice(resp, parse_options(item.prompt)) == item.reference.get("answer")
+                        row["correct_letter_only"] = extract_choice(resp) == item.reference.get("answer")
                     done[(item.id, condition)] = row
                     fh.write(json.dumps(row) + "\n")
                     fh.flush()
