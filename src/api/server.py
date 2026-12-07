@@ -661,6 +661,7 @@ def _user_facing_error(exc: Exception, internal_ok: bool) -> str:
 def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Queue",
                   username: str = "", role: str = "patient", user_id: Optional[int] = None):
     from src.security import pipeline_log
+    from src.security.gateway import TurnCancelled
 
     internal_ok = role != "patient"
 
@@ -718,6 +719,7 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
                                 if consult else original),
                 consult=consult,
                 image=image,
+                should_stop=lambda: _stop_wanted(conversation_id),
             )
 
             shown_user_text = result.user_text
@@ -747,7 +749,7 @@ def _run_pipeline(req: ChatStreamRequest, conversation_id: int, sink: "queue.Que
                 conversation_id=conversation_id, mode=req.mode, message=req.message,
             ))
             sink.put({"event": "done", "data": done if internal_ok else _patient_done_payload(done)})
-        except TurnStopped:
+        except (TurnStopped, TurnCancelled):
             try:
                 question = req.message + ("\n\n_[image attached]_" if req.image else "")
                 _save_message(db, conversation_id, "user", question)

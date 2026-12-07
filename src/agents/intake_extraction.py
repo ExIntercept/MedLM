@@ -21,11 +21,35 @@ _MEDICATIONS_EXTRACT = re.compile(
 )
 
 _SEX_NORMALIZE = {"male": "Male", "man": "Male", "female": "Female", "woman": "Female"}
+_THIRD_PERSON = re.compile(
+    r"\bmy\s+(?:\w+\s+)?(?:son|daughter|child|children|kid|kids|baby|toddler|infant|mother|mom|mum|father|dad|"
+    r"parent|parents|wife|husband|partner|boyfriend|girlfriend|brother|sister|sibling|grandmother|grandma|"
+    r"grandfather|grandpa|grandson|granddaughter|aunt|uncle|cousin|niece|nephew|friend|neighbou?r|"
+    r"colleague|roommate)\b",
+    re.IGNORECASE,
+)
+_NEGATION = re.compile(
+    r"\b(?:no|not|don'?t|do\s+not|never|without|neither|nor|isn'?t|aren'?t|haven'?t|denies|"
+    r"stopped|quit|no\s+longer)\b",
+    re.IGNORECASE,
+)
+
+
+def _first_unnegated(pattern: re.Pattern, text: str) -> str | None:
+    for m in pattern.finditer(text):
+        prefix = text[max(0, m.start() - 35):m.start()]
+        clause_prefix = re.split(r"[.;!?\n]", prefix)[-1]
+        if _NEGATION.search(clause_prefix):
+            continue
+        val = m.group(1).strip()
+        if val and not _NEGATION.match(val):
+            return val
+    return None
 
 
 def extract_intake_fields(text: str) -> dict:
     """Extracts age, sex, duration, conditions, medications from text."""
-    if not text:
+    if not text or _THIRD_PERSON.search(text):
         return {}
 
     fields = {}
@@ -42,12 +66,12 @@ def extract_intake_fields(text: str) -> dict:
     if duration_match:
         fields["duration"] = duration_match.group(1).strip()
 
-    conditions_match = _CONDITIONS_EXTRACT.search(text)
-    if conditions_match:
-        fields["conditions"] = conditions_match.group(1).strip()
+    cond = _first_unnegated(_CONDITIONS_EXTRACT, text)
+    if cond:
+        fields["conditions"] = cond
 
-    medications_match = _MEDICATIONS_EXTRACT.search(text)
-    if medications_match:
-        fields["medications"] = medications_match.group(1).strip()
+    med = _first_unnegated(_MEDICATIONS_EXTRACT, text)
+    if med:
+        fields["medications"] = med
 
     return fields

@@ -38,10 +38,14 @@ NEGATION_TERMS = {
 # Doses and amounts. Word overlap ignores numbers, so a claim that copies the
 # evidence's wording but changes "500 mg" to "5000 mg" used to pass. A claim that
 # states a dose must state one the reference text also contains.
-_QUANTITY = re.compile(
-    r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:-|to|–)?\s*"
+_UNITS_RE = (
     r"(mg|milligrams?|g|grams?|mcg|micrograms?|µg|μg|ml|mL|millilit(?:er|re)s?|l|litres?|liters?|"
-    r"units?|iu|IU|meq|mEq|mmol)\b",
+    r"units?|iu|IU|meq|mEq|mmol)\b"
+)
+_QUANTITY = re.compile(
+    r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)"
+    r"(?:\s*(?:-|–|—|to)\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?))?"
+    r"\s*(?:-|to|–)?\s*" + _UNITS_RE,
     re.IGNORECASE,
 )
 _UNIT = {"milligram": "mg", "milligrams": "mg", "g": "g", "gram": "g", "grams": "g", "mcg": "mcg",
@@ -55,16 +59,19 @@ _TO_BASE = {"g": ("mg", 1000.0), "mcg": ("mg", 0.001), "l": ("ml", 1000.0)}
 def quantities(text: str) -> set[tuple[str, float]]:
     """Doses and amounts in ``text`` as (unit, value), mass in mg and volume in mL."""
     out = set()
-    for num, unit in _QUANTITY.findall(text or ""):
-        try:
-            value = float(num.replace(",", ""))
-        except ValueError:
-            continue
+    for num1, num2, unit in _QUANTITY.findall(text or ""):
         u = _UNIT.get(unit.lower(), unit.lower())
+        factor = 1.0
         if u in _TO_BASE:
             u, factor = _TO_BASE[u]
-            value *= factor
-        out.add((u, round(value, 6)))
+        for num in (num1, num2):
+            if not num:
+                continue
+            try:
+                value = float(num.replace(",", ""))
+            except ValueError:
+                continue
+            out.add((u, round(value * factor, 6)))
     return out
 
 
@@ -134,8 +141,9 @@ def split_claims(text: str) -> list[str]:
     out = []
     for line in text.splitlines():
         for sent in _SENTENCE_SPLIT.split(line.strip()):
-            if len(sent.strip()) > 15:
-                out.append(sent.strip())
+            s = sent.strip()
+            if len(s) > 15 or quantities(s):
+                out.append(s)
     return out
 
 
@@ -172,25 +180,30 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
     sentences = split_claims(response_text)
 
     verified_claims, flagged_claims = [], []
+    threshold = OVERLAP_THRESHOLD if overlap_threshold is None else overlap_threshold
     for sent in sentences:
         body = _claim_body(sent)
         words = [w.lower() for w in re.findall(r"\b[A-Za-z]{4,}\b", body) if w.lower() not in STOPWORDS]
-        if not words:
-            continue
-        matched = [w for w in words if w in reference_terms]
-        overlap = round(len(matched) / len(words), 2)
-        shape = _token_shape(body)
-        shape_overlap = len(shape & evidence_shape) / max(1, len(shape))
         negation_conflict = _has_conflicting_negation(body, evidence_sentences)
         unsupported = _unsupported_quantities(body, reference_quantities)
-        score = min(1.0, overlap * 0.75 + shape_overlap * 0.25)
+        if not words and not unsupported and not negation_conflict:
+            continue
+        if words:
+            matched = [w for w in words if w in reference_terms]
+            overlap = round(len(matched) / len(words), 2)
+            shape = _token_shape(body)
+            shape_overlap = len(shape & evidence_shape) / max(1, len(shape))
+            score = min(1.0, overlap * 0.75 + shape_overlap * 0.25)
+        else:
+            score = 0.0
         if negation_conflict or unsupported:
             score = 0.0
         record = {"claim": sent, "overlap": round(score, 2)}
         if unsupported:
             record["unsupported_doses"] = sorted(f"{v:g} {u}" for u, v in unsupported)
-        if score >= (OVERLAP_THRESHOLD if overlap_threshold is None else overlap_threshold) \
-                and not negation_conflict:
+        if negation_conflict:
+            record["negation_conflict"] = True
+        if score >= threshold and not negation_conflict and not unsupported:
             verified_claims.append(record)
         else:
             flagged_claims.append(record)

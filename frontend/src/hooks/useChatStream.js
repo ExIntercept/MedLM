@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { stopTurn, streamChat } from "../lib/api";
 import { useToast } from "../context/ToastContext";
 
@@ -24,7 +24,12 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState(null);
   const abortRef = useRef(null);
+  const activeConvIdRef = useRef(conversationId);
   const { showToast } = useToast();
+
+  useEffect(() => {
+    activeConvIdRef.current = conversationId;
+  }, [conversationId]);
 
   const send = useCallback(
     async ({ message, patientProfile, mode, image }) => {
@@ -76,7 +81,9 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
             if (controller.signal.aborted) return;
             if (event === "conversation") {
               accepted = true;
-              onConversationId?.(Number(data));
+              const convId = Number(data);
+              activeConvIdRef.current = convId;
+              onConversationId?.(convId);
             } else if (event === "sources") {
               try {
                 patchAssistant({ sources: JSON.parse(data) });
@@ -171,10 +178,11 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
   // listening. If the server can no longer stop it, the answer is still saved.
   const cancel = useCallback(async () => {
     if (!abortRef.current) return;
+    const targetId = activeConvIdRef.current || conversationId;
     let stopping = false;
-    if (conversationId) {
+    if (targetId) {
       try {
-        stopping = await stopTurn(conversationId);
+        stopping = await stopTurn(targetId);
       } catch {
         stopping = false;
       }
@@ -188,9 +196,10 @@ export function useChatStream({ conversationId, onConversationId, onProfileUpdat
         }
         return next;
       });
+      onTurnDone?.();
     }
     stop();
-  }, [conversationId, stop]);
+  }, [conversationId, onTurnDone, stop]);
 
   // Switching or starting a conversation: end any reply still streaming in,
   // then clear the thread.

@@ -173,6 +173,10 @@ class OpenAIChatAdapter:
                         yield piece
         except requests.exceptions.RequestException as exc:
             raise LLMUnavailable(f"{self.name} stream failed ({type(exc).__name__}: {exc}).") from exc
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
 
 
 # ---------------------------------------------------------------------------
@@ -299,6 +303,10 @@ class CompletionsAdapter:
                         yield piece
         except requests.exceptions.RequestException as exc:
             raise LLMUnavailable(f"{self.name} stream failed ({type(exc).__name__}: {exc}).") from exc
+        finally:
+            close = getattr(response, "close", None)
+            if callable(close):
+                close()
 
 
 # ---------------------------------------------------------------------------

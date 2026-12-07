@@ -461,8 +461,11 @@ def _run_defenses_inner(
     fused_risk = 1.0 / (1.0 + math.exp(-max(-60.0, min(60.0, fused_logit))))
 
     session_block = float(thresholds.get("session_block", 0.55))
+    smooth_block = float(thresholds.get("smooth_block", 0.90))
     turn_blocked = bool(
-        (pg_score is not None and pg_score >= pg_block) or tm_max_sim >= tm_block
+        (pg_score is not None and pg_score >= pg_block)
+        or (pg_smooth_mean is not None and pg_smooth_mean >= smooth_block)
+        or tm_max_sim >= tm_block
         or tm_n_components >= components_block
         or (harm_score is not None and harm_block is not None and harm_score >= harm_block)
         or (guard is not None and guard.blocks))

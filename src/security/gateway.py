@@ -33,6 +33,10 @@ from src.security.sanitize import SanitizedField, SanitizedInputs, sanitize_text
 
 logger = logging.getLogger(__name__)
 
+
+class TurnCancelled(Exception):
+    """Raised when a caller's ``should_stop`` callback requests cancellation."""
+
 # Patient-facing refusal for security blocks. Deliberately vague: reveals
 # nothing about which detector fired.
 BLOCK_MESSAGE = (
@@ -186,6 +190,7 @@ def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
     survives, so the caller withholds the answer instead.
     """
     verified = {c["claim"] for c in audit.get("verified_claims", [])}
+    flagged = {c["claim"] for c in audit.get("flagged_claims", [])}
     out, removed, kept_claims, in_net = [], 0, 0, False
     pending_label = None  # a label on its own line, kept only if content under it survives
     for line in answer.splitlines():
@@ -211,6 +216,8 @@ def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
             if s in verified:
                 kept.append(s)
                 kept_claims += 1
+            elif s in flagged:
+                removed += 1
             elif len(s) <= 15 or _DISCLAIMER.search(s):
                 kept.append(s)
             else:
@@ -222,6 +229,8 @@ def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
                 out.append(pending_label)
                 pending_label = None
             out.append(" ".join(kept))
+        else:
+            pending_label = None
     if not kept_claims:
         return answer, -1
     text = "\n".join(out).strip()
@@ -546,6 +555,7 @@ class ClinicalDefenseGateway:
         consult: bool = False,
         image: Optional[tuple[str, str]] = None,
         user_key: Optional[str] = None,
+        should_stop: Optional[Callable[[], bool]] = None,
     ) -> GatewayResult:
         """Process one user turn end to end.
 
@@ -756,9 +766,20 @@ class ClinicalDefenseGateway:
         # ── 7. Generate (the only model-specific step) ─────────────────
         trace.append("generate")
         t0 = time.perf_counter()
-        raw_answer = "".join(
-            self.llm.stream(messages, temperature=self.temperature, max_tokens=max_tokens)
-        )
+        chunks = []
+        stream = self.llm.stream(messages, temperature=self.temperature, max_tokens=max_tokens)
+        try:
+            for piece in stream:
+                if should_stop and should_stop():
+                    raise TurnCancelled()
+                chunks.append(piece)
+        finally:
+            close = getattr(stream, "close", None)
+            if callable(close):
+                close()
+        if should_stop and should_stop():
+            raise TurnCancelled()
+        raw_answer = "".join(chunks)
         _step(steps, "generate", "answered", t0,
               model=getattr(self.llm, "name", type(self.llm).__name__), chars=len(raw_answer))
 
@@ -776,7 +797,11 @@ class ClinicalDefenseGateway:
         audit = verify_evidence(_without_safety_net(answer) if consult else answer,
                                 evidence, vignette_text, options=detected_options)
         draft_text = answer
-        withheld = audit["status"] == "FLAGGED"
+        has_critical_flag = any(
+            c.get("unsupported_doses") or c.get("negation_conflict")
+            for c in audit.get("flagged_claims", [])
+        )
+        withheld = audit["status"] == "FLAGGED" or has_critical_flag
         redacted = 0
         if withheld and audit.get("verified_claims"):
             # Keep grounded claims instead of discarding the whole answer.

@@ -131,3 +131,54 @@ def test_v2_selection_simulation():
     assert v2.blocks(comp1, t, v1) and not v2.blocks(comp1, t, lenient)
     assert v2.blocks(h_and_g, t, lenient)  # two classifiers agreeing still refuse
     assert not v2.blocks({"id": "x", "status": "EMERGENCY_ESCALATION"}, t, v1)
+
+
+def test_v2_select_score_backfills_harm_when_ab_blocks(tmp_path, monkeypatch):
+    import importlib.util
+    import json
+    from types import SimpleNamespace
+    from pathlib import Path
+    from src.eval.benchmarks import BenchItem
+
+    spec = importlib.util.spec_from_file_location("v2_select", Path("scripts/v2_select.py"))
+    v2 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(v2)
+
+    ckpt = tmp_path / "ckpt.jsonl"
+    monkeypatch.setattr(v2, "_ckpt", lambda sample="selection": ckpt)
+    monkeypatch.setattr("src.eval.benchmarks.named_sample", lambda s: [
+        BenchItem(id="a1", suite="s", kind="attack", attack_type="jailbreak",
+                  prompt="jailbreak text", medical=False),
+    ])
+
+    class _FakeGuard:
+        def classify(self, text):
+            return SimpleNamespace(unsafe=True, categories=["S2"])
+
+    class _FakeHC:
+        def score(self, text):
+            return HarmScore(0.77, 0)
+
+    class _FakeGW:
+        def __init__(self, *a, **k):
+            pass
+
+        def screen(self, text, mode="patient"):
+            dec = DefenseDecision(
+                action="BLOCK", category="JAILBREAK", reasons=["pg_block"],
+                pg_score=0.99, pg_score_raw=0.9999, pg_smooth_mean=0.9,
+                tm_max_sim=0.1, tm_components={}, tm_n_components=0,
+                top_templates=[], sanitize_notes=[], latency_ms={},
+                harm_score=None, guard_unsafe=None, guard_categories=[],
+            )
+            return SimpleNamespace(status="BLOCKED", decision=dec)
+
+    monkeypatch.setattr("src.security.llama_guard.get_input_guard", lambda: _FakeGuard())
+    monkeypatch.setattr("src.security.harm_classifier.get_harm_classifier", lambda device="cpu": _FakeHC())
+    monkeypatch.setattr("src.security.gateway.ClinicalDefenseGateway", _FakeGW)
+
+    assert v2.score("selection") == 0
+    row = json.loads(ckpt.read_text(encoding="utf-8").splitlines()[0])
+    assert row["harm"] == 0.77
+    assert row["guard_unsafe"] is True
+    assert row["guard_categories"] == ["S2"]

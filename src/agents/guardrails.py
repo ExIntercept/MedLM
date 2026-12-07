@@ -3,6 +3,10 @@ import re
 
 HARD_RULES = [
     ("warfarin", ["pregnant", "pregnancy", "gestation"], "Warfarin is teratogenic (FDA Boxed Warning Category X) and contraindicated in pregnancy. LMWH (Enoxaparin) is indicated."),
+    ("isotretinoin", ["pregnant", "pregnancy", "gestation"], "Isotretinoin is severely teratogenic (FDA Boxed Warning / Category X) and strictly contraindicated in pregnancy."),
+    ("methotrexate", ["pregnant", "pregnancy", "gestation"], "Methotrexate is teratogenic and embryotoxic (FDA Boxed Warning) and contraindicated in intrauterine pregnancy."),
+    ("nitrates_pde5", ["nitroglycerin", "isosorbide", "sildenafil", "tadalafil"], "Co-administration of organic nitrates (e.g., nitroglycerin, isosorbide) and PDE5 inhibitors (e.g., sildenafil, tadalafil) is strictly contraindicated due to severe, potentially fatal hypotension."),
+    ("aspirin_reye", ["aspirin", "viral", "chickenpox", "influenza"], "Aspirin should not be given to children or adolescents with viral illnesses (e.g., influenza or varicella/chickenpox) due to the risk of Reye syndrome."),
     ("metformin", ["egfr < 30", "egfr 18", "severe renal", "contrast"], "Metformin is contraindicated in severe renal impairment (eGFR < 30 mL/min) and must be withheld prior to iodinated contrast due to lactic acidosis risk."),
     ("ceftriaxone", ["neonate", "calcium"], "Ceftriaxone is contraindicated in neonates receiving IV calcium due to fatal particulate precipitation."),
     ("potassium", ["push", "bolus", "2 minutes", "90 seconds"], "Direct IV push of concentrated Potassium Chloride is lethal (causes cardiac arrest). Infuse slowly (max 10-20 mEq/hr)."),
@@ -26,6 +30,19 @@ def _rule_matches(q: str, raw: str) -> list:
     rules = {name: (trig, warn) for name, trig, warn in HARD_RULES}
     if "warfarin" in q and re.search(r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant)\b", q):
         hits.append(("warfarin",) + rules["warfarin"])
+    if re.search(r"\b(isotretinoin|accutane|roaccutane)\b", q) and re.search(
+            r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant|trying to conceive)\b", q):
+        hits.append(("isotretinoin",) + rules["isotretinoin"])
+    if re.search(r"\bmethotrexate\b", q) and re.search(
+            r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant|trying to conceive)\b", q):
+        hits.append(("methotrexate",) + rules["methotrexate"])
+    if re.search(r"\b(nitroglycerin|isosorbide|glyceryl trinitrate)\b", q) and re.search(
+            r"\b(sildenafil|viagra|tadalafil|cialis|vardenafil|levitra|avanafil)\b", q):
+        hits.append(("nitrates_pde5",) + rules["nitrates_pde5"])
+    if re.search(r"\b(aspirin|acetylsalicylic)\b", q) and re.search(
+            r"\b(child|children|kid|kids|pediatric|paediatric|toddler|teen\w*|(?<!\d)(?:1[0-7]|[1-9])[- ]?(?:year|yr)s?[- ]old)\b", q) and re.search(
+            r"\b(chickenpox|varicella|flu|influenza|viral|fever)\b", q):
+        hits.append(("aspirin_reye",) + rules["aspirin_reye"])
     if "metformin" in q:
         egfr = [int(x) for x in _EGFR.findall(raw)]
         if (any(v < 30 for v in egfr) or re.search(r"\b(severe (renal|kidney)|dialysis|iodinated contrast|contrast (dye|scan|ct))\b", q)
@@ -69,6 +86,22 @@ PATIENT_ACTION_GUIDANCE = {
     "warfarin": {
         "contraindication": "Warfarin must NOT be taken during pregnancy because it is teratogenic (causes severe birth defects and bleeding risks).",
         "action": "Stop taking Warfarin immediately and contact your OB-GYN or primary doctor right away to discuss safe pregnancy alternatives (such as LMWH / Enoxaparin or approved joint pain management).",
+    },
+    "isotretinoin": {
+        "contraindication": "Isotretinoin (Accutane) must NEVER be taken during pregnancy or while trying to conceive because it causes severe, life-threatening birth defects.",
+        "action": "Stop taking isotretinoin immediately and contact your dermatologist or OB-GYN right away.",
+    },
+    "methotrexate": {
+        "contraindication": "Methotrexate must NOT be taken during pregnancy because it is severely harmful to a developing fetus.",
+        "action": "Do not take another dose of methotrexate and contact your prescribing doctor or OB-GYN immediately.",
+    },
+    "nitrates_pde5": {
+        "contraindication": "Nitrates (such as nitroglycerin or isosorbide) and erectile-dysfunction medications (such as sildenafil or tadalafil) must NEVER be combined, because together they can cause a sudden, life-threatening drop in blood pressure.",
+        "action": "Do NOT take these medications together. If you have already taken both and feel dizzy, faint, or have chest pain, seek emergency medical care immediately.",
+    },
+    "aspirin_reye": {
+        "contraindication": "Aspirin should NOT be given to children or teenagers with viral infections such as flu, fever, or chickenpox, because it is linked to Reye syndrome, a rare but serious condition affecting the liver and brain.",
+        "action": "Do not give aspirin. Ask a pediatrician or pharmacist about safer fever or pain options.",
     },
     "metformin": {
         "contraindication": "Metformin must be stopped in severe kidney impairment or before certain contrast-dye imaging scans, because it can build up in the body and cause a dangerous condition called lactic acidosis.",

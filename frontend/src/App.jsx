@@ -58,6 +58,8 @@ function Workspace() {
     loadRecord().then(setProfile);
   }, [loadRecord]);
 
+  useEffect(() => () => clearTimeout(saveTimer.current), []);
+
   // A patient's own edits are saved to their record shortly after they stop typing.
   const handleProfileChange = (next) => {
     setProfile(next);

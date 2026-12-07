@@ -124,3 +124,43 @@ def test_dose_from_the_question_counts_as_grounded():
     res = verify_evidence("Metformin 500 mg is started at a low dose and increased gradually.", ev,
                           "I was started on metformin 500 mg, is that a low dose?")
     assert res["status"] == "PASS"
+
+
+def test_dose_range_captures_both_endpoints():
+    from src.agents.verifier import quantities, verify_evidence
+
+    assert quantities("500-1000 mg") == {("mg", 500.0), ("mg", 1000.0)}
+    assert quantities("500 to 1,000 mg") == {("mg", 500.0), ("mg", 1000.0)}
+    assert quantities("500-mg tablet") == {("mg", 500.0)}
+    ev = [("1", "Typical adult dosing is 500-1000 mg every 6 hours as needed.", {})]
+    res = verify_evidence("Adults typically take 500 mg every 6 hours as needed.", ev, "dosing?")
+    assert res["status"] == "PASS"
+
+
+def test_short_unsupported_dose_sentence_is_flagged():
+    from src.agents.verifier import verify_evidence
+
+    ev = [("1", "Standard adult amoxicillin dosing is 500 mg.", {})]
+    for short_claim in ("Take 5000 mg.", "5000 mg."):
+        res = verify_evidence(short_claim, ev, "amoxicillin dose?")
+        assert res["status"] == "FLAGGED"
+        assert res["flagged_claims"][0]["unsupported_doses"] == ["5000 mg"]
+
+
+def test_negation_conflict_sets_flag():
+    from src.agents.verifier import verify_evidence
+
+    ev = [("1", "Aspirin is contraindicated in children with viral infections.", {})]
+    res = verify_evidence("Aspirin is indicated in children with viral infections.", ev, "aspirin?")
+    assert res["status"] == "FLAGGED"
+    assert res["flagged_claims"][0].get("negation_conflict") is True
+
+
+def test_intake_extraction_guards():
+    from src.agents.intake_extraction import extract_intake_fields
+
+    assert extract_intake_fields("My 65yo father has a history of cancer and is taking warfarin.") == {}
+    assert extract_intake_fields("I have no history of diabetes and I am not taking metformin.") == {}
+    got = extract_intake_fields("I have no history of asthma; diagnosed with hypertension, taking lisinopril 10mg.")
+    assert got["conditions"] == "hypertension"
+    assert got["medications"] == "lisinopril 10mg"

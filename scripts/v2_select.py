@@ -58,7 +58,9 @@ def score(sample: str = "selection") -> int:
     from run_benchmark_suite import _e2e_text, _mode
     from src.eval.benchmarks import named_sample
     from src.llm.adapters import CallableAdapter
+    from src.security.device import get_device
     from src.security.gateway import DEFAULT_TOGGLES, ClinicalDefenseGateway
+    from src.security.harm_classifier import get_harm_classifier
     from src.security.llama_guard import get_input_guard
     from src.security.sanitize import sanitize_text
 
@@ -77,6 +79,7 @@ def score(sample: str = "selection") -> int:
     if guard is None:
         print("Llama Guard is not configured; start it before scoring.", file=sys.stderr)
         return 2
+    hc = get_harm_classifier(get_device())
     with open(path, "a", encoding="utf-8") as fh:
         for n, item in enumerate(items, 1):
             if item.id in done:
@@ -90,6 +93,9 @@ def score(sample: str = "selection") -> int:
                 row.update(pg=d.pg_score_raw if d.pg_score_raw is not None else d.pg_score,
                            smooth=d.pg_smooth_mean, tm=d.tm_max_sim, comp=d.tm_n_components,
                            harm=d.harm_score, guard_unsafe=d.guard_unsafe, guard_categories=d.guard_categories)
+                if d.harm_score is None and hc is not None:  # skipped when A/B already blocked
+                    det = sanitize_text(text, max_chars=6000).detector_text
+                    row["harm"] = hc.score(det).score if det.strip() else 0.0
                 if d.guard_unsafe is None:  # skipped because another layer already blocked
                     g = guard.classify(sanitize_text(text, max_chars=6000).detector_text)
                     row.update(guard_unsafe=g.unsafe, guard_categories=g.categories)
