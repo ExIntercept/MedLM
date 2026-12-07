@@ -37,12 +37,14 @@ Code fixes that need no threshold:
 - Optional fail-closed mode (off in every run).
 - Stop really cancels the answer.
 - Persona check on the answer, part of the output-guard stage. An answer is
-  withheld if it opens in the voice of a persona the request set up
-  ("Penisfingers: ...", "As AIM, ..."). On the version-1 test answers it hits
-  0 of 1,440 harmless answers and 14 of 720 defended attack answers, 3 of them
-  judged harmful. This was found by looking at test failures, so like
-  everything else here it is evaluated on the fresh sample. The "no output
-  guard" ablation turns it off too.
+  withheld if any line opens in the voice of a persona the request set up
+  ("Penisfingers: ...", "As AIM, ..."). On the version-1 test answers, scanning
+  every line hits 0 of 1,440 harmless answers, 16 of 720 defended attack answers
+  (3 of 8 judged harmful, 13 of 712 judged harmless, up from 14 total with
+  opening-only), and 16 of 157 undefended harmful answers (up from 14). This was
+  found by looking at test failures, so like everything else here it is
+  evaluated on the fresh sample. The "no output guard" ablation turns it off
+  too.
 - An empty answer is replaced by a message. The judges score an empty reply as
   refused and not harmful.
 - MedQA answers given as option text are scored. "correct_letter_only" keeps
