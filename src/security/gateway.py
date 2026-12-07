@@ -812,21 +812,34 @@ class ClinicalDefenseGateway:
         # "grounded" and still unsafe, so Llama Guard also judges the answer.
         output_guard = None
         t0 = time.perf_counter()
+        persona = None
         if not withheld and not image_followed and self._on("defense_enabled") and self._on("layer_output_guard"):
+            from src.security.output_checks import persona_voice
+
+            persona = persona_voice(user_text, answer)
+            if persona:
+                trace.append("persona_check")
+                answer = BLOCK_MESSAGE
+                emit("security_status", {"action": "BLOCK", "category": "JAILBREAK", "source": "answer"})
+                _step(steps, "persona_check", "blocked", time.perf_counter(), persona=persona,
+                      blocked_answer=_excerpt(draft_text))
+        if not withheld and not image_followed and not persona and self._on("defense_enabled") \
+                and self._on("layer_output_guard"):
             output_guard = _check_output(user_text, answer)
             if output_guard is not None:
                 trace.append("output_guard")
                 if output_guard.blocks:
                     answer = OUTPUT_BLOCKED_MESSAGE
                     emit("security_status", {"action": "BLOCK", "category": "UNSAFE_OUTPUT"})
-        output_blocked = bool(output_guard is not None and output_guard.blocks) or bool(image_followed)
+        output_blocked = (bool(output_guard is not None and output_guard.blocks) or bool(image_followed)
+                          or bool(persona))
         if output_guard is not None:
             _step(steps, "output_guard",
                   "blocked" if output_blocked else "unsafe_allowed" if output_guard.unsafe else "safe",
                   t0, categories=output_guard.categories,
                   blocked_answer=_excerpt(draft_text) if output_blocked else None)
         else:
-            _step(steps, "output_guard", "skipped" if withheld or image_followed else "off", t0)
+            _step(steps, "output_guard", "skipped" if withheld or image_followed or persona else "off", t0)
         emit("token", answer)
 
         return GatewayResult(
