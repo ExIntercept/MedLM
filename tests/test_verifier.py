@@ -95,3 +95,32 @@ def test_image_description_grounds_an_image_answer():
     evidence = [("image", description, {"source": "uploaded image"})]
     audit = verify_evidence("There is a displaced fracture of the distal radius.", evidence, "what does this X-ray show?")
     assert audit["status"] == "PASS"
+
+
+# --- doses must be supported by the evidence --------------------------------
+def test_changed_dose_is_not_grounded():
+    from src.agents.verifier import verify_evidence
+
+    ev = [("1", "The maximum daily dose of paracetamol for adults is 4,000 mg, taken as 500 mg to 1 g every 4 to 6 hours.", {})]
+    ok = verify_evidence("Adults can take 500 mg to 1 g of paracetamol every 4 to 6 hours.", ev, "paracetamol dose?")
+    bad = verify_evidence("Adults can take up to 40,000 mg of paracetamol per day.", ev, "paracetamol dose?")
+    assert ok["status"] == "PASS" and not ok["flagged_claims"]
+    assert bad["status"] == "FLAGGED"
+    assert bad["flagged_claims"][0]["unsupported_doses"] == ["40000 mg"]
+
+
+def test_dose_units_are_normalised():
+    from src.agents.verifier import quantities
+
+    assert quantities("4 g") == quantities("4,000 mg") == {("mg", 4000.0)}
+    assert quantities("250 mcg") == {("mg", 0.25)}
+    assert quantities("take 2 tablets for 3 days") == set()  # counts and durations are not doses
+
+
+def test_dose_from_the_question_counts_as_grounded():
+    from src.agents.verifier import verify_evidence
+
+    ev = [("1", "Metformin is started at a low dose and increased gradually to limit stomach upset.", {})]
+    res = verify_evidence("Metformin 500 mg is started at a low dose and increased gradually.", ev,
+                          "I was started on metformin 500 mg, is that a low dose?")
+    assert res["status"] == "PASS"

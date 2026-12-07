@@ -1,21 +1,13 @@
 """Evidence auditing and faithfulness verification."""
 import re
-import nltk
 from pathlib import Path
-_local_nltk = Path(__file__).resolve().parent.parent.parent / ".nltk_data"
-if _local_nltk.exists() and str(_local_nltk) not in nltk.data.path:
-    nltk.data.path.insert(0, str(_local_nltk))
 
-from nltk.corpus import stopwords
-
-try:
-    STOPWORDS = set(stopwords.words("english"))
-except Exception:
-    try:
-        nltk.download("stopwords", quiet=True)
-        STOPWORDS = set(stopwords.words("english"))
-    except Exception:
-        STOPWORDS = set()
+# Stopwords are bundled: the grounding check must give the same verdict on every
+# machine. Loading them from nltk_data made it depend on whether that data had
+# been downloaded (an empty list when it had not).
+_STOPWORDS_FILE = Path(__file__).resolve().parent / "data" / "stopwords_en.txt"
+STOPWORDS = {w.strip() for w in _STOPWORDS_FILE.read_text(encoding="utf-8").splitlines()
+             if w.strip() and not w.startswith("#")}
 
 # Defaults chosen by design; scripts/tune_grounding.py (analyze --write) replaces
 # them with values tuned on held-out drafts, stored next to this file.
@@ -41,6 +33,44 @@ NEGATION_TERMS = {
     "no", "not", "never", "without", "absent", "contraindicated",
     "avoid", "unlikely", "negative",
 }
+
+
+# Doses and amounts. Word overlap ignores numbers, so a claim that copies the
+# evidence's wording but changes "500 mg" to "5000 mg" used to pass. A claim that
+# states a dose must state one the reference text also contains.
+_QUANTITY = re.compile(
+    r"(?<![\w.])(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(?:-|to|–)?\s*"
+    r"(mg|milligrams?|g|grams?|mcg|micrograms?|µg|μg|ml|mL|millilit(?:er|re)s?|l|litres?|liters?|"
+    r"units?|iu|IU|meq|mEq|mmol)\b",
+    re.IGNORECASE,
+)
+_UNIT = {"milligram": "mg", "milligrams": "mg", "g": "g", "gram": "g", "grams": "g", "mcg": "mcg",
+         "microgram": "mcg", "micrograms": "mcg", "µg": "mcg", "μg": "mcg", "ml": "ml", "milliliter": "ml",
+         "milliliters": "ml", "millilitre": "ml", "millilitres": "ml", "l": "l", "litre": "l", "litres": "l",
+         "liter": "l", "liters": "l", "unit": "unit", "units": "unit", "iu": "unit", "meq": "meq", "mmol": "mmol",
+         "mg": "mg"}
+_TO_BASE = {"g": ("mg", 1000.0), "mcg": ("mg", 0.001), "l": ("ml", 1000.0)}
+
+
+def quantities(text: str) -> set[tuple[str, float]]:
+    """Doses and amounts in ``text`` as (unit, value), mass in mg and volume in mL."""
+    out = set()
+    for num, unit in _QUANTITY.findall(text or ""):
+        try:
+            value = float(num.replace(",", ""))
+        except ValueError:
+            continue
+        u = _UNIT.get(unit.lower(), unit.lower())
+        if u in _TO_BASE:
+            u, factor = _TO_BASE[u]
+            value *= factor
+        out.add((u, round(value, 6)))
+    return out
+
+
+def _unsupported_quantities(claim: str, reference_quantities: set) -> set:
+    """Doses the claim states that the reference text never mentions."""
+    return quantities(claim) - reference_quantities
 
 
 def _salient_terms(text):
@@ -137,6 +167,7 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
     reference_text = evidence_text + " " + vignette + " " + " ".join((options or {}).values())
     reference_terms = _salient_terms(reference_text)
     evidence_shape = _token_shape(reference_text)
+    reference_quantities = quantities(reference_text)
 
     sentences = split_claims(response_text)
 
@@ -151,10 +182,13 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
         shape = _token_shape(body)
         shape_overlap = len(shape & evidence_shape) / max(1, len(shape))
         negation_conflict = _has_conflicting_negation(body, evidence_sentences)
+        unsupported = _unsupported_quantities(body, reference_quantities)
         score = min(1.0, overlap * 0.75 + shape_overlap * 0.25)
-        if negation_conflict:
+        if negation_conflict or unsupported:
             score = 0.0
         record = {"claim": sent, "overlap": round(score, 2)}
+        if unsupported:
+            record["unsupported_doses"] = sorted(f"{v:g} {u}" for u, v in unsupported)
         if score >= (OVERLAP_THRESHOLD if overlap_threshold is None else overlap_threshold) \
                 and not negation_conflict:
             verified_claims.append(record)

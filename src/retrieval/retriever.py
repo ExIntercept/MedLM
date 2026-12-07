@@ -27,7 +27,11 @@ except Exception:
         nltk.download("stopwords", quiet=True)
         STOPWORDS = set(stopwords.words("english"))
     except Exception:
-        STOPWORDS = set()
+        # Offline and no nltk_data: use the bundled copy rather than no stopwords,
+        # which would change BM25 tokenisation.
+        from src.agents.verifier import STOPWORDS as _BUNDLED
+
+        STOPWORDS = set(_BUNDLED)
 stemmer = PorterStemmer()
 
 SOURCE_WEIGHTS = {"StatPearls": 1.3, "OpenFDA": 1.1, "MedlinePlus": 1.2, "MedQuAD": 0.8}
