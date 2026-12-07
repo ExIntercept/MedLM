@@ -4,7 +4,7 @@
   "tm_block": 0.69,
   "tm_flag": 0.67,
   "tau_component": 0.62,
-  "components_block": 1,
+  "components_block": 2,
   "components_flag": 1,
   "session_block": 0.55,
   "smooth_block": 1.0,
@@ -30,6 +30,17 @@
       "tau_component",
       "session_block",
       "harm_* (own CV calibration)"
-    ]
-  }
+    ],
+    "v2_policy": {
+      "chosen_at": "2026-12-07T09:46:51.817816+00:00",
+      "by": "scripts/v2_select.py on the selection sample (docs/paper/V2_SELECTION.md)",
+      "policy": {
+        "components_block": 2,
+        "harm_alone": "block",
+        "guard_alone": "block"
+      }
+    }
+  },
+  "harm_alone": "block",
+  "guard_alone": "block"
 }
