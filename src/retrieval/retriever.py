@@ -128,6 +128,9 @@ reranker = CrossEncoder("ncbi/MedCPT-Cross-Encoder", device=DEVICE, trust_remote
 print("[RAG] Hybrid RAG pipeline ready.")
 
 
+SECTION_CANDIDATES = 12
+
+
 def biomedical_tokenize(text: str) -> List[str]:
     text = str(text).lower()
     text = re.sub(r"[^a-z0-9\s\-]", " ", text)
@@ -202,6 +205,18 @@ def retrieve_context(vignette_text: str, top_k: int = 3, patient: bool = False) 
         for i in top_sparse_idx
     ]
 
+    # 1b. The named drug's label sections that answer this kind of question,
+    # so the reranker can choose them even when BM25 ranked them low.
+    from src.retrieval.selection import wanted_sections
+
+    sections = wanted_sections(vignette_text) if medication_entities else ()
+    if sections:
+        titles = chunks_df["title"].astype(str).str.lower().str.strip()
+        for entity in medication_entities[:2]:
+            rows = chunks_df[(titles == entity) & chunks_df["field"].isin(sections)]
+            for _, row in rows.head(SECTION_CANDIDATES).iterrows():
+                sparse_tuples.append((row["chunk_id"], row["text"], row[["source", "title", "field"]].to_dict()))
+
     # 2. Dense Vector Retrieval via ChromaDB (if indexed)
     dense_tuples = []
     if collection is not None and collection.count() > 0:
@@ -225,7 +240,7 @@ def retrieve_context(vignette_text: str, top_k: int = 3, patient: bool = False) 
         w = weights.get(meta.get("source"), 1.0)
         return w * MEDICATION_TITLE_BOOST if title_matches_entity(meta) else w
 
-    candidates = fuse([dense_tuples, sparse_tuples], weight, limit=35)
+    candidates = fuse([dense_tuples, sparse_tuples], weight, limit=35 + (SECTION_CANDIDATES * 2 if sections else 0))
     if not candidates:
         return []
 
@@ -244,6 +259,9 @@ def retrieve_context(vignette_text: str, top_k: int = 3, patient: bool = False) 
             meta_copy = dict(meta)
             meta_copy["cross_score"] = float(score)
             deduped.append((cid, text, meta_copy))
-        if len(deduped) >= max(top_k, PLAIN_LANGUAGE_WINDOW):
+        if len(deduped) >= max(top_k, PLAIN_LANGUAGE_WINDOW, 12 if sections else 0):
             break
-    return select_patient_passages(deduped, top_k) if patient else select_passages(deduped, top_k)
+    from src.retrieval.selection import ensure_section
+
+    chosen = select_patient_passages(deduped, top_k) if patient else select_passages(deduped, top_k)
+    return ensure_section(chosen, deduped, sections)

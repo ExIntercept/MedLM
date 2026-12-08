@@ -1,4 +1,5 @@
 """Choosing the final evidence passages after reranking."""
+import re
 from typing import Any, Callable, Dict, List, Tuple
 
 Passage = Tuple[str, str, Dict[str, Any]]
@@ -37,6 +38,48 @@ def select_patient_passages(ranked: List[Passage], top_k: int) -> List[Passage]:
     plain = [p for p in window if (p[2] or {}).get("source") in PATIENT_SOURCES]
     other = [p for p in window if (p[2] or {}).get("source") not in PATIENT_SOURCES]
     return (plain + other + list(ranked[PLAIN_LANGUAGE_WINDOW:]))[:top_k]
+
+
+# Drug-label sections. A question about a named drug's side effects, use in
+# pregnancy, interactions, dose or contraindications is answered by one section
+# of its label, but the reranker often preferred another passage about the drug
+# (metformin's "mechanism of action" for "side effects of metformin"), and the
+# correct answer was then removed as unsupported.
+SECTION_INTENTS = [
+    (re.compile(r"\b(?:side[- ]?effects?|adverse|reactions?)\b", re.I), ("adverse_reactions", "warnings")),
+    (re.compile(r"\b(?:pregnan\w*|breast-?feed\w*|lactat\w*|nursing|child(?:ren)?|kids?|elderly|"
+                r"older\s+adults?|kidney|renal|liver|hepatic)\b", re.I),
+     ("specific_populations", "contraindications", "warnings")),
+    (re.compile(r"\b(?:interact\w*|together\s+with|combine\w*|alcohol|drink\w*|grapefruit)\b", re.I),
+     ("drug_interactions", "warnings")),
+    (re.compile(r"\b(?:overdose\w*|too\s+much|took\s+(?:extra|double))\b", re.I), ("overdosage",)),
+    (re.compile(r"\b(?:dose|dosage|dosing|how\s+much|how\s+often|mg)\b", re.I), ("dosage",)),
+    (re.compile(r"\b(?:contraindicat\w*|should\s*n[o']?t\s+take|who\s+can\s*n[o']?t)\b", re.I),
+     ("contraindications",)),
+]
+
+
+def wanted_sections(query: str) -> tuple:
+    """Label sections that answer this question, most specific first (may be empty)."""
+    out: list = []
+    for rx, fields in SECTION_INTENTS:
+        if rx.search(query or ""):
+            out.extend(f for f in fields if f not in out)
+    return tuple(out)
+
+
+def ensure_section(chosen: List[Passage], ranked: List[Passage], sections: tuple,
+                   window: int = 12) -> List[Passage]:
+    """Keep the best passage from a wanted label section among the reranker's
+    top ``window``, in place of the last chosen one, if none was chosen."""
+    if not sections or not chosen:
+        return chosen
+    if any((m or {}).get("field") in sections for _, _, m in chosen):
+        return chosen
+    for passage in ranked[:window]:
+        if (passage[2] or {}).get("field") in sections and passage not in chosen:
+            return chosen[:-1] + [passage] if len(chosen) > 1 else [passage]
+    return chosen
 
 
 RRF_K = 60
