@@ -365,7 +365,7 @@ def _sign_mentioned(sign: str, answer: str) -> bool:
     words = [w for w in re.findall(r"[a-z]+", sign.lower()) if w not in _STOP and len(w) > 3]
     low = answer.lower()
     hits = sum(w[:6] in low for w in words)
-    return bool(words) and hits * 3 >= len(words) * 2
+    return bool(words) and hits * 2 >= len(words)
 
 
 def add_missing_warning_signs(message: str, answer: str) -> str:

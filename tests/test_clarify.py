@@ -191,3 +191,12 @@ def test_dangling_also_is_dropped_after_a_removed_sentence():
     text, removed = _keep_verified(answer, {"verified_claims": [{"claim": keep}]})
     assert removed == 1
     assert "You could try an over-the-counter" in text
+
+
+def test_warning_sign_said_in_other_words_is_not_repeated():
+    from src.agents.clarify import add_missing_warning_signs
+
+    answer = ("**See a doctor if:** The rash is spreading rapidly, accompanied by fever.\n"
+              "**Get urgent help now if:** You develop signs of a severe allergic reaction (difficulty breathing, "
+              "swelling of the face/throat).")
+    assert add_missing_warning_signs("have a rash on my arm", answer) == answer
