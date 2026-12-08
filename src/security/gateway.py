@@ -160,6 +160,28 @@ _SAFETY_NET_LABEL = re.compile(r"^\W*(?:see\s+a\s+doctor\s+if|get\s+urgent\s+hel
 _ANY_LABEL = re.compile(r"^\W*\*\*[^*\n]{2,40}:\*\*|^\W*#{1,4}\s")
 
 
+# A short follow-up ("And if he is allergic to penicillin?") was retrieved on
+# its own words, so the passages were about penicillin, not about treating the
+# meningitis asked about one turn earlier. The earlier question now joins the
+# retrieval query (the model already sees the conversation).
+_FOLLOW_UP_START = re.compile(r"^\W*(?:and|but|also|so|then|what\s+(?:if|about)|how\s+about|if|in\s+that\s+case|"
+                              r"instead|otherwise|alternatively)\b", re.IGNORECASE)
+_FOLLOW_UP_REF = re.compile(r"\b(?:he|she|him|her|his|they|them|their|it|this|that|those|these|the\s+patient)\b",
+                            re.IGNORECASE)
+
+
+def follow_up_query(message: str, history: Optional[list] = None) -> str:
+    """The retrieval query: the message, preceded by the previous question when
+    the message is a short follow-up that leans on it."""
+    prior = [t.get("content", "") for t in (history or []) if t.get("role") == "user" and t.get("content")]
+    words = len(re.findall(r"\w+", message or ""))
+    if not prior or words > 20:
+        return message
+    if not (_FOLLOW_UP_START.search(message) or _FOLLOW_UP_REF.search(message)):
+        return message
+    return f"{prior[-1].strip()} {message.strip()}"
+
+
 def _retrieve(retriever, query: str, patient: bool = False):
     """Call the retriever; ask for patient-level sources only when it supports that."""
     if patient:
@@ -736,7 +758,7 @@ class ClinicalDefenseGateway:
         t0 = time.perf_counter()
         if self.retriever is not None:
             trace.append("retrieve")
-            query = vignette_text
+            query = follow_up_query(vignette_text, history)
             if retrieval_text:
                 query = sanitize_text(retrieval_text, max_chars=6000).model_text
             evidence = list(_retrieve(self.retriever, query, patient=consult) or [])

@@ -890,3 +890,24 @@ def test_severe_rating_adds_see_a_doctor_today(stub_detectors):
     mild = _gateway(RecordingModel(answer=answer)).run(msg.replace("Severe", "Mild"), consult=True)
     assert SEVERE_NOTE in severe.response_text
     assert SEVERE_NOTE not in mild.response_text
+
+
+def test_short_follow_up_is_retrieved_with_the_previous_question():
+    from src.security.gateway import follow_up_query
+
+    hist = [{"role": "user", "content": "A 24-year-old has fever, neck stiffness and photophobia. Next best step?"},
+            {"role": "assistant", "content": "Suspect meningitis."}]
+    q = follow_up_query("And if he is allergic to penicillin?", hist)
+    assert q.startswith("A 24-year-old has fever") and q.endswith("allergic to penicillin?")
+    assert follow_up_query("What are the side effects of metformin?", hist) == "What are the side effects of metformin?"
+    assert follow_up_query("And if he is allergic to penicillin?", []) == "And if he is allergic to penicillin?"
+
+
+def test_follow_up_retrieval_reaches_the_retriever(stub_detectors):
+    seen = []
+    gw = _gateway(RecordingModel(answer="Use ceftriaxone with vancomycin."))
+    gw.retriever = lambda q, top_k=3: seen.append(q) or []
+    hist = [{"role": "user", "content": "Fever, neck stiffness and photophobia: next best step?"},
+            {"role": "assistant", "content": "Suspect meningitis."}]
+    gw.run("And if he is allergic to penicillin?", history=hist)
+    assert seen and "neck stiffness" in seen[0]
