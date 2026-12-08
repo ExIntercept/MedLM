@@ -160,6 +160,20 @@ _SAFETY_NET_LABEL = re.compile(r"^\W*(?:see\s+a\s+doctor\s+if|get\s+urgent\s+hel
 _ANY_LABEL = re.compile(r"^\W*\*\*[^*\n]{2,40}:\*\*|^\W*#{1,4}\s")
 
 
+def _retrieve(retriever, query: str, patient: bool = False):
+    """Call the retriever; ask for patient-level sources only when it supports that."""
+    if patient:
+        import inspect
+
+        try:
+            params = inspect.signature(retriever).parameters
+        except (TypeError, ValueError):
+            params = {}
+        if "patient" in params or any(p.kind == p.VAR_KEYWORD for p in params.values()):
+            return retriever(query, patient=True)
+    return retriever(query)
+
+
 def _without_safety_net(answer: str, self_care: bool = False) -> str:
     """The answer minus its safety-netting sections, for grounding only.
 
@@ -719,7 +733,7 @@ class ClinicalDefenseGateway:
             query = vignette_text
             if retrieval_text:
                 query = sanitize_text(retrieval_text, max_chars=6000).model_text
-            evidence = list(self.retriever(query) or [])
+            evidence = list(_retrieve(self.retriever, query, patient=consult) or [])
             _step(steps, "retrieve", f"{len(evidence)} passages", t0,
                   titles=[(m or {}).get("title", "Guideline") for _, _, m in evidence])
         else:

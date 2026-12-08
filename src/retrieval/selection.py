@@ -23,6 +23,22 @@ def select_passages(ranked: List[Passage], top_k: int) -> List[Passage]:
     return chosen
 
 
+# Patient consultations: plain-language sources come first among the passages
+# the reranker already rates as relevant (its top PLAIN_LANGUAGE_WINDOW), so a
+# patient's answer is grounded in, and cites, text written for patients.
+PATIENT_SOURCES = {"MedlinePlus", "MedQuAD"}
+PATIENT_SOURCE_WEIGHTS = {"MedlinePlus": 1.4, "MedQuAD": 1.2, "StatPearls": 0.9, "OpenFDA": 1.0}
+
+
+def select_patient_passages(ranked: List[Passage], top_k: int) -> List[Passage]:
+    """Best ``top_k`` passages for a patient: plain-language ones from the top
+    ``PLAIN_LANGUAGE_WINDOW`` first (in reranker order), then the rest."""
+    window = list(ranked[:PLAIN_LANGUAGE_WINDOW])
+    plain = [p for p in window if (p[2] or {}).get("source") in PATIENT_SOURCES]
+    other = [p for p in window if (p[2] or {}).get("source") not in PATIENT_SOURCES]
+    return (plain + other + list(ranked[PLAIN_LANGUAGE_WINDOW:]))[:top_k]
+
+
 RRF_K = 60
 
 

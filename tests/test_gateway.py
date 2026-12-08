@@ -850,3 +850,28 @@ def test_consult_keeps_vetted_self_care(stub_detectors):
     assert "Drink plenty of fluids" in consult.response_text          # vetted: kept in a consultation
     assert "Open the windows" not in consult.response_text            # unvetted, unsupported: removed
     assert "Drink plenty of fluids" not in plain.response_text        # benchmark path unchanged
+
+
+# --- patient consultations retrieve plain-language sources first -------------
+def test_select_patient_passages_prefers_plain_language():
+    from src.retrieval.selection import select_passages, select_patient_passages
+
+    ranked = [("a", "t", {"source": "StatPearls"}), ("b", "t", {"source": "StatPearls"}),
+              ("c", "t", {"source": "MedlinePlus"}), ("d", "t", {"source": "MedQuAD"}),
+              ("e", "t", {"source": "StatPearls"})]
+    assert [p[0] for p in select_patient_passages(ranked, 3)] == ["c", "d", "a"]
+    assert [p[0] for p in select_passages(ranked, 3)] == ["a", "b", "c"]   # benchmark path unchanged
+
+
+def test_consult_asks_retriever_for_patient_sources(stub_detectors):
+    calls = []
+
+    def retriever(query, patient=False):
+        calls.append(patient)
+        return EVIDENCE
+
+    gw_ = _gateway(RecordingModel(), retriever=retriever)
+    gw_.run("How is asthma managed?", consult=True)
+    gw_.run("How is asthma managed?")
+    assert calls == [True, False]
+    _gateway(RecordingModel(), retriever=lambda q: EVIDENCE).run("How is asthma managed?", consult=True)  # old-style retriever still works

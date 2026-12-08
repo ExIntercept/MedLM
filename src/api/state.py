@@ -32,7 +32,7 @@ def get_gateway() -> ClinicalDefenseGateway:
             _gateway = ClinicalDefenseGateway(
                 llm=get_default_adapter(),
                 vision_llm=_vision_adapter(),
-                retriever=lambda query: retrieve_context(query, top_k=3),
+                retriever=lambda query, patient=False: retrieve_context(query, top_k=3, patient=patient),
                 toggles=PIPELINE_CONFIG,  # shared dict: admin toggles apply live
                 temperature=LLM_TEMPERATURE,
                 max_tokens=RESERVE_OUTPUT_TOKENS,

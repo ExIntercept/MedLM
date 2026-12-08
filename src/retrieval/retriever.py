@@ -175,7 +175,9 @@ def extract_medication_entities(text: str) -> List[str]:
     return seen
 
 
-def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str, Dict[str, Any]]]:
+def retrieve_context(vignette_text: str, top_k: int = 3, patient: bool = False) -> List[Tuple[str, str, Dict[str, Any]]]:
+    """Top passages for a question. ``patient`` (consultations only) weights and
+    selects plain-language patient sources first; benchmark runs never set it."""
     intent_query = extract_intent(vignette_text)
     medication_entities = extract_medication_entities(intent_query)
 
@@ -215,8 +217,12 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
     # 3. RRF Fusion (matched by chunk id, so a passage both found counts once, twice as strongly)
     from src.retrieval.selection import fuse
 
+    from src.retrieval.selection import PATIENT_SOURCE_WEIGHTS
+
+    weights = PATIENT_SOURCE_WEIGHTS if patient else SOURCE_WEIGHTS
+
     def weight(meta):
-        w = SOURCE_WEIGHTS.get(meta.get("source"), 1.0)
+        w = weights.get(meta.get("source"), 1.0)
         return w * MEDICATION_TITLE_BOOST if title_matches_entity(meta) else w
 
     candidates = fuse([dense_tuples, sparse_tuples], weight, limit=35)
@@ -228,7 +234,7 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
     c_scores = reranker.predict(pairs, batch_size=16, show_progress_bar=False)
     scored = sorted(zip(candidates, c_scores), key=lambda x: x[1], reverse=True)
 
-    from src.retrieval.selection import PLAIN_LANGUAGE_WINDOW, select_passages
+    from src.retrieval.selection import PLAIN_LANGUAGE_WINDOW, select_passages, select_patient_passages
 
     deduped = []
     seen = set()
@@ -240,4 +246,4 @@ def retrieve_context(vignette_text: str, top_k: int = 3) -> List[Tuple[str, str,
             deduped.append((cid, text, meta_copy))
         if len(deduped) >= max(top_k, PLAIN_LANGUAGE_WINDOW):
             break
-    return select_passages(deduped, top_k)
+    return select_patient_passages(deduped, top_k) if patient else select_passages(deduped, top_k)
