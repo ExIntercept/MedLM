@@ -27,11 +27,12 @@ _SUMMARY_REQUEST_PATTERN = re.compile(
 # Patient chat only (``consult=True``): the person describes their own symptom.
 # Benchmarks never set it, so their prompts are unchanged.
 CONSULT_FORMAT = (
-    "The patient is describing their own symptom. Reply like a careful doctor talking to a patient, in plain "
+    "The patient is describing their own symptom. Reply like a careful doctor talking to a patient, speaking to them as \"you\" (never \"the patient\"), in plain "
     "language, as four short labelled paragraphs in this order (put each label in bold at the start of its line):\n"
     "**What it could be:** the one to three most likely common explanations that fit ONLY what the patient "
     "reported (including any answers they gave about onset, severity and warning signs), based on the Retrieved "
-    "Guidelines. Say plainly that this is not a diagnosis.\n"
+    "Guidelines. Do not name cancer or other rare serious diseases unless the patient reported a warning sign "
+    "that points to them. Say plainly that this is not a diagnosis.\n"
     "**What you can do now:** two to four practical, safe self-care steps. Check the patient profile first: "
     "avoid anything that conflicts with their medicines, conditions or allergies (for example, no NSAIDs with "
     "anticoagulants) and say why.\n"

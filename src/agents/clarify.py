@@ -331,7 +331,7 @@ def combine_with_answers(original: str, answers: str) -> str:
 # the model was left to act on the rating and did not always (severe upper
 # abdominal pain was told to wait "a few days").
 SEVERE_NOTE = ("**Because you said it is severe:** please see a doctor today, even if none of the "
-               "warning signs above apply. If it gets worse quickly, call your local emergency number.")
+               "warning signs listed apply. If it gets worse quickly, call your local emergency number.")
 _SEVERE_ANSWER = re.compile(r"\bseverity\s*:\s*severe\b", re.IGNORECASE)
 
 
