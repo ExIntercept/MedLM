@@ -21,3 +21,13 @@ def test_ensure_section_swaps_in_the_best_matching_passage():
     assert ensure_section(ranked[:3], ranked, ()) == ranked[:3]
     kept = [ranked[3], ranked[0], ranked[1]]
     assert ensure_section(kept, ranked, ("adverse_reactions",)) == kept
+
+
+def test_a_drug_named_only_as_an_allergy_is_not_the_topic():
+    from src.retrieval.selection import allergy_only
+
+    q = "A 24-year-old has fever, neck stiffness and photophobia. And if he is allergic to penicillin?"
+    assert allergy_only("penicillin", q)
+    assert allergy_only("penicillin", "Patient has a penicillin allergy; treat strep throat.")
+    assert not allergy_only("penicillin", "What is the dose of penicillin for strep throat?")
+    assert not allergy_only("amoxicillin", "allergic to penicillin, can I take amoxicillin?")

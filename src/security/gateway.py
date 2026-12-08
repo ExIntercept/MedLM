@@ -763,7 +763,8 @@ class ClinicalDefenseGateway:
                 query = sanitize_text(retrieval_text, max_chars=6000).model_text
             evidence = list(_retrieve(self.retriever, query, patient=consult) or [])
             _step(steps, "retrieve", f"{len(evidence)} passages", t0,
-                  titles=[(m or {}).get("title", "Guideline") for _, _, m in evidence])
+                  titles=[(m or {}).get("title", "Guideline") for _, _, m in evidence],
+                  follow_up=True if query != vignette_text and not retrieval_text else None)
         else:
             _step(steps, "retrieve", "off", t0)
         if image_check is not None and image_check.cleaned:

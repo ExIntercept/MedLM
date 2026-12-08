@@ -182,7 +182,10 @@ def retrieve_context(vignette_text: str, top_k: int = 3, patient: bool = False) 
     """Top passages for a question. ``patient`` (consultations only) weights and
     selects plain-language patient sources first; benchmark runs never set it."""
     intent_query = extract_intent(vignette_text)
-    medication_entities = extract_medication_entities(intent_query)
+    from src.retrieval.selection import allergy_only
+
+    medication_entities = [e for e in extract_medication_entities(intent_query)
+                           if not allergy_only(e, intent_query)]
 
     def title_matches_entity(meta):
         if not medication_entities:

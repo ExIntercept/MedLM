@@ -82,6 +82,24 @@ def ensure_section(chosen: List[Passage], ranked: List[Passage], sections: tuple
     return chosen
 
 
+# A drug named only as an allergy ("if he is allergic to penicillin") is not the
+# topic: boosting its label retrieved penicillin passages for a question about
+# treating meningitis, and the model suggested erythromycin from a throat
+# infection section of that label.
+_ALLERGY_BEFORE = re.compile(r"\b(?:allerg\w*|hypersensitiv\w*|intoleran\w*|reacts?|reaction)\s+(?:to\s+)?(?:\w+\s+){0,2}$",
+                             re.IGNORECASE)
+_ALLERGY_AFTER = re.compile(r"^\s*[- ]?(?:allerg\w*|hypersensitiv\w*)", re.IGNORECASE)
+
+
+def allergy_only(entity: str, text: str) -> bool:
+    """True when every mention of ``entity`` in ``text`` names an allergy to it."""
+    hits = list(re.finditer(rf"\b{re.escape(entity)}\w*", text or "", re.IGNORECASE))
+    if not hits:
+        return False
+    return all(_ALLERGY_BEFORE.search(text[max(0, m.start() - 40):m.start()])
+               or _ALLERGY_AFTER.search(text[m.end():m.end() + 15]) for m in hits)
+
+
 RRF_K = 60
 
 
