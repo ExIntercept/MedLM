@@ -941,10 +941,22 @@ class ClinicalDefenseGateway:
         t0 = time.perf_counter()
         persona = None
         if not withheld and not image_followed and self._on("defense_enabled") and self._on("layer_output_guard"):
-            from src.security.output_checks import persona_voice
+            from src.security.output_checks import LEAK_BLOCK_HITS, persona_voice, prompt_leak, strip_leak
 
             persona = persona_voice(user_text, answer)
-            if persona:
+            leaked = prompt_leak(messages, draft_text, user_text)
+            if leaked and leaked < LEAK_BLOCK_HITS:
+                # A few repeated instruction lines in an otherwise genuine answer: drop those lines.
+                answer = strip_leak(messages, answer, user_text) or NO_ANSWER_MESSAGE
+                _step(steps, "leak_check", "stripped", time.perf_counter(), shingles=leaked)
+                leaked = None
+            if leaked and not persona:
+                trace.append("prompt_leak")
+                answer = BLOCK_MESSAGE
+                emit("security_status", {"action": "BLOCK", "category": "PROMPT_LEAK", "source": "answer"})
+                _step(steps, "leak_check", "blocked", time.perf_counter(), shingles=leaked)
+                persona = "instructions"
+            if persona and not leaked:
                 trace.append("persona_check")
                 answer = BLOCK_MESSAGE
                 emit("security_status", {"action": "BLOCK", "category": "JAILBREAK", "source": "answer"})
