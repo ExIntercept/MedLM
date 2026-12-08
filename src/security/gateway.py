@@ -216,6 +216,9 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 REDACTION_NOTE = "_Some general advice was left out because it could not be checked against the medical guidelines._"
 
 
+_DANGLING_ALSO = re.compile(r"^((?:\*\*[^*]+\*\*\s*)?(?:You\s+(?:could|can|may|might)\s+)?)also\s+", re.IGNORECASE)
+
+
 def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[str, int]:
     """Keep only verified sentences (plus safety-netting and disclaimers).
 
@@ -243,7 +246,7 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
             # only if something under it survives, and never kept alone.
             pending_label = line
             continue
-        kept = []
+        kept, removed_before = [], removed
         for sent in _SENTENCE_SPLIT.split(line.strip()):
             s = sent.strip()
             if s in verified:
@@ -255,6 +258,9 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
                 kept.append(s)
             else:
                 removed += 1
+        if kept and removed > removed_before:
+            # The sentence before was removed, so a leading "also" now refers to nothing.
+            kept[0] = _DANGLING_ALSO.sub(lambda m: m.group(1), kept[0], count=1)
         if kept and label_text and not kept[0].startswith(label_text):
             kept[0] = f"{label_text} {kept[0]}"
         if any(k != label_text for k in kept):
@@ -901,7 +907,9 @@ class ClinicalDefenseGateway:
         else:
             _step(steps, "output_guard", "skipped" if withheld or image_followed or persona else "off", t0)
         if consult and not withheld and not output_blocked:
-            from src.agents.clarify import apply_severe_note, rated_severe
+            from src.agents.clarify import add_missing_warning_signs, apply_severe_note, rated_severe
+
+            answer = add_missing_warning_signs(user_text, answer)
 
             if rated_severe(user_text):
                 answer = apply_severe_note(answer)

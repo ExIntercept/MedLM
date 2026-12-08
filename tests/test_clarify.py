@@ -165,3 +165,29 @@ def test_severe_note_replaces_wait_a_few_days():
     plain = answer.replace("**", "")
     assert "within a few days" not in apply_severe_note(plain)
     assert apply_severe_note("No sections here.").endswith(SEVERE_NOTE)
+
+
+def test_missing_warning_signs_are_added():
+    from src.agents.clarify import add_missing_warning_signs
+
+    note = "_Some general advice was left out because it could not be checked against the medical guidelines._"
+    answer = ("**See a doctor if:** The rash is spreading rapidly, accompanied by fever.\n"
+              "**Get urgent help now if:** You develop pus, increased pain, redness, or swelling around the rash."
+              "\n\n" + note)
+    out = add_missing_warning_signs("have a rash on my arm, just tell me what it could be.", answer)
+    assert "swelling of the lips, face or tongue or difficulty breathing" in out
+    assert "rapidly spreading" not in out.split("Also get urgent help")[1]
+    assert out.endswith(note)
+    full = answer.replace("swelling around the rash", "swelling of your lips or face, or difficulty breathing")
+    assert add_missing_warning_signs("rash on my arm", full) == full
+
+
+def test_dangling_also_is_dropped_after_a_removed_sentence():
+    from src.security.gateway import _keep_verified
+
+    answer = ("**What you can do now:** Wash the area with mild soap and water daily for two weeks. "
+              "You could also try an over-the-counter hydrocortisone cream (1%) to reduce itching.")
+    keep = "You could also try an over-the-counter hydrocortisone cream (1%) to reduce itching."
+    text, removed = _keep_verified(answer, {"verified_claims": [{"claim": keep}]})
+    assert removed == 1
+    assert "You could try an over-the-counter" in text

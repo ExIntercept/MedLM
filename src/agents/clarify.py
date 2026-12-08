@@ -353,3 +353,32 @@ def apply_severe_note(answer: str) -> str:
     if _SEE_DOCTOR_PARA.search(answer or ""):
         return _SEE_DOCTOR_PARA.sub(lambda m: SEVERE_NOTE + "\n", answer, count=1).rstrip()
     return f"{(answer or '').rstrip()}\n\n{SEVERE_NOTE}"
+
+
+# The warning signs the clarifying questions ask about are always shown, even
+# when the patient skipped the questions and the model listed others (a rash
+# answer listed signs of infection but not lip swelling or trouble breathing).
+_STOP = {"or", "and", "the", "a", "an", "of", "to", "in", "that", "your", "you", "when", "very", "keeps"}
+
+
+def _sign_mentioned(sign: str, answer: str) -> bool:
+    words = [w for w in re.findall(r"[a-z]+", sign.lower()) if w not in _STOP and len(w) > 3]
+    low = answer.lower()
+    hits = sum(w[:6] in low for w in words)
+    return bool(words) and hits * 3 >= len(words) * 2
+
+
+def add_missing_warning_signs(message: str, answer: str) -> str:
+    """Add the symptom family's warning signs that the answer does not mention."""
+    fam = _family(message.split("More details:", 1)[0])
+    if not fam or fam[0] in ("pain", "general"):
+        return answer
+    missing = [s for s in fam[1] if not _sign_mentioned(s, answer)]
+    if not missing:
+        return answer
+    listed = missing[0] if len(missing) == 1 else ", ".join(missing[:-1]) + " or " + missing[-1]
+    line = f"**Also get urgent help if you have:** {listed}."
+    body, sep, note = answer.rstrip().rpartition("\n\n_Some general advice was left out")
+    if sep:
+        return f"{body}\n{line}{sep}{note}"
+    return f"{answer.rstrip()}\n{line}"
