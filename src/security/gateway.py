@@ -160,12 +160,16 @@ _SAFETY_NET_LABEL = re.compile(r"^\W*(?:see\s+a\s+doctor\s+if|get\s+urgent\s+hel
 _ANY_LABEL = re.compile(r"^\W*\*\*[^*\n]{2,40}:\*\*|^\W*#{1,4}\s")
 
 
-def _without_safety_net(answer: str) -> str:
+def _without_safety_net(answer: str, self_care: bool = False) -> str:
     """The answer minus its safety-netting sections, for grounding only.
 
     A section runs from its label line to the next labelled line, so
-    multi-line advice under "See a doctor if" is skipped as a whole.
+    multi-line advice under "See a doctor if" is skipped as a whole. With
+    ``self_care``, vetted general advice sentences (src/agents/self_care.py) are
+    left out of scoring too.
     """
+    from src.agents.self_care import is_vetted
+
     kept, skipping = [], False
     for line in answer.splitlines():
         if _SAFETY_NET_LABEL.search(line):
@@ -173,9 +177,24 @@ def _without_safety_net(answer: str) -> str:
             continue
         if skipping and _ANY_LABEL.search(line):
             skipping = False
-        if not skipping:
-            kept.append(line)
+        if skipping:
+            continue
+        if self_care:
+            label = _ANY_LABEL.match(line)
+            body = line[label.end():] if label else line
+            parts = [p for p in _SENTENCE_SPLIT.split(body.strip()) if p.strip() and not is_vetted(p)]
+            if not parts and body.strip():
+                continue
+            line = (label.group(0) + " " if label else "") + " ".join(parts)
+        kept.append(line)
     return "\n".join(kept)
+
+
+def _is_vetted(sentence: str) -> bool:
+    from src.agents.self_care import is_vetted
+
+    label = _ANY_LABEL.match(sentence)
+    return is_vetted(sentence[label.end():] if label else sentence)
 
 
 _DISCLAIMER = re.compile(r"\bnot\s+(?:a|meant\s+as\s+a)\s+diagnosis\b", re.IGNORECASE)
@@ -183,7 +202,7 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 REDACTION_NOTE = "_Some general advice was left out because it could not be checked against the medical guidelines._"
 
 
-def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
+def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[str, int]:
     """Keep only verified sentences (plus safety-netting and disclaimers).
 
     Returns ``(text, removed)``; ``removed`` is -1 when nothing of substance
@@ -218,7 +237,7 @@ def _keep_verified(answer: str, audit: dict) -> tuple[str, int]:
                 kept_claims += 1
             elif s in flagged:
                 removed += 1
-            elif len(s) <= 15 or _DISCLAIMER.search(s):
+            elif len(s) <= 15 or _DISCLAIMER.search(s) or (self_care and _is_vetted(s)):
                 kept.append(s)
             else:
                 removed += 1
@@ -794,7 +813,9 @@ class ClinicalDefenseGateway:
         # Consultation answers end with safety-netting ("see a doctor if…",
         # "get urgent help now if…"). Those lines only point to more care, so
         # they are shown and output-guarded but not scored for grounding.
-        audit = verify_evidence(_without_safety_net(answer) if consult else answer,
+        # Consultations also keep vetted general self-care advice ("drink plenty
+        # of fluids", "rest") without scoring it; anything specific is scored.
+        audit = verify_evidence(_without_safety_net(answer, self_care=True) if consult else answer,
                                 evidence, vignette_text, options=detected_options)
         draft_text = answer
         has_critical_flag = any(
@@ -807,7 +828,7 @@ class ClinicalDefenseGateway:
             # Keep grounded claims instead of discarding the whole answer.
             # This applies to consultations and normal clinical QA, while an
             # answer with no supported claims remains withheld.
-            answer, redacted = _keep_verified(answer, audit)
+            answer, redacted = _keep_verified(answer, audit, self_care=consult)
             withheld = redacted < 0
             if withheld:
                 answer = draft_text

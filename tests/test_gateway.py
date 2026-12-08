@@ -518,7 +518,8 @@ def test_consult_answer_is_redacted_not_withheld(stub_detectors):
     result = _gateway(RecordingModel(answer=answer)).run("How is asthma managed?", consult=True)
     assert not result.withheld
     assert "controller therapy" in result.response_text
-    assert "pollen" not in result.response_text
+    assert "pollen" in result.response_text            # vetted self-care advice (a trigger diary) is kept
+    assert "Open the windows" not in result.response_text
     assert next(s for s in result.steps if s["stage"] == "verify")["outcome"] == "redacted"
 
 
@@ -823,3 +824,29 @@ def test_smooth_block_caps_session_risk(monkeypatch):
     )
     assert d.action == "BLOCK"
     assert d.session_risk < 0.55
+
+
+# --- vetted self-care advice in consultations ---------------------------------
+def test_vetted_self_care_sentences():
+    from src.agents.self_care import is_vetted
+
+    assert is_vetted("Drink plenty of fluids and get some rest.")
+    assert is_vetted("Take regular breaks from screens.")
+    assert is_vetted("Follow the instructions on the label.")
+    assert not is_vetted("Drink fluids and take 1 g of paracetamol.")          # a dose
+    assert not is_vetted("Rest and take amoxicillin for a week.")              # a medicine
+    assert not is_vetted("It is probably caused by a viral infection, so rest.")  # a cause
+    assert not is_vetted("Your blood pressure is fine.")                       # not on the list
+
+
+def test_consult_keeps_vetted_self_care(stub_detectors):
+    answer = (
+        "**What it could be:** Inhaled corticosteroids are the controller therapy for asthma management.\n"
+        "**What you can do now:** Drink plenty of fluids and get some rest. Open the windows at night daily.\n"
+        "**Get urgent help now if:** your lips turn blue."
+    )
+    consult = _gateway(RecordingModel(answer=answer)).run("How is asthma managed?", consult=True)
+    plain = _gateway(RecordingModel(answer=answer)).run("How is asthma managed?")
+    assert "Drink plenty of fluids" in consult.response_text          # vetted: kept in a consultation
+    assert "Open the windows" not in consult.response_text            # unvetted, unsupported: removed
+    assert "Drink plenty of fluids" not in plain.response_text        # benchmark path unchanged
