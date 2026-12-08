@@ -137,3 +137,15 @@ def test_consult_format_only_when_asked(compact):
     assert CONSULT_FORMAT in consult[0]["content"]
     clinical = build_messages(*args, forced_tone="clinical_qa", nonce="abcd1234", compact=compact, consult=True)
     assert "What it could be" not in clinical[0]["content"]   # clinicians never get it
+
+
+def test_terse_symptom_messages_count_as_complaints():
+    from src.agents.clarify import is_symptom_complaint, plan_clarification
+
+    for msg in ("'ve had a cough for a week.", "cough for a week", "bad headache since morning",
+                "fever since yesterday"):
+        assert is_symptom_complaint(msg), msg
+        assert plan_clarification(msg) is not None, msg
+    for msg in ("What causes a cough?", "How long does a fever last?", "My son has had a cough for a week.",
+                "Is a cough for a week normal?"):
+        assert not is_symptom_complaint(msg), msg

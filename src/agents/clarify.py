@@ -210,6 +210,22 @@ def _family(text: str) -> Optional[tuple[str, list[str]]]:
     return None
 
 
+# A short message that only names a symptom ("cough for a week", "bad headache
+# since morning", "'ve had a fever"): on the patient chat path it is the
+# patient's own symptom, though it has no "I" or "my". Not a question.
+_QUESTION_START = re.compile(r"^\W*(?:what|how|why|when|where|which|who|is|are|can|could|does|do|should|"
+                             r"would|will|tell\s+me|explain|define)\b", re.IGNORECASE)
+
+
+def _terse_complaint(text: str) -> bool:
+    return (len(text) <= 80 and "?" not in text and not _QUESTION_START.search(text)
+            and _family(text) is not None)
+
+
+def _speaks_of_own_symptom(text: str) -> bool:
+    return bool(_SELF_CUE.search(text)) or _terse_complaint(text)
+
+
 def is_symptom_complaint(message: str) -> bool:
     """True when the speaker describes their own symptom and is not asking a
     direct factual or medication question: such messages get a consultation-
@@ -217,7 +233,7 @@ def is_symptom_complaint(message: str) -> bool:
     text = (message or "").replace("’", "'").strip()
     if not text or about_someone_else(text) or _DIRECT_QUESTION.search(text):
         return False
-    return bool(_SELF_CUE.search(text) and _family(text))
+    return bool(_speaks_of_own_symptom(text) and _family(text))
 
 
 def plan_clarification(message: str, profile: Any = None) -> Optional[dict]:
@@ -236,7 +252,7 @@ def plan_clarification(message: str, profile: Any = None) -> Optional[dict]:
         return None
     if _DIRECT_QUESTION.search(text):
         return None
-    if not _SELF_CUE.search(text):
+    if not _speaks_of_own_symptom(text):
         return None
     family = _family(text)
     if family is None:
