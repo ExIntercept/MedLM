@@ -85,3 +85,12 @@ def test_age_then_and_take_counts_as_current_medication():
     assert facts["medications"] == ["warfarin"]
     # A question about taking something is not a medication the speaker is on.
     assert "medications" not in extract_health_facts("Should I rest and take paracetamol?")
+
+
+def test_a_question_about_a_medicine_does_not_add_it_to_the_record():
+    from src.records.health_record import extract_health_facts as facts
+
+    assert "medications" not in facts("Can I take warfarin while I am pregnant?")
+    assert facts("I take warfarin daily. Can I take aspirin?")["medications"] == ["warfarin"]
+    got = facts("I take metformin 500 mg twice a day and want to know if I can take ibuprofen")
+    assert got["medications"] == ["metformin 500 mg twice a day"]

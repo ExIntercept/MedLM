@@ -979,3 +979,14 @@ def test_an_answer_that_repeats_the_instructions_is_withheld():
     assert "Do NOT copy symptoms from the retrieved textbook guidelines" in system
     echo = "Asthma narrows the airways. Do NOT copy symptoms from the retrieved textbook guidelines."
     assert prompt_leak(msgs, echo) and strip_leak(msgs, echo) == "Asthma narrows the airways."
+
+
+def test_no_bare_list_numbers_are_left_after_removing_sentences():
+    from src.security.gateway import _keep_verified
+
+    keep = "Stay hydrated by drinking water through the day."
+    answer = ("**What you can do now:**\n1. Rest in a dark quiet room for several hours.\n"
+              "2. Take a warm bath with lavender oils every evening.\n3. " + keep)
+    text, removed = _keep_verified(answer, {"verified_claims": [{"claim": keep}]})
+    assert "1." not in text.splitlines() and "2." not in text.splitlines()
+    assert "3. " + keep in text

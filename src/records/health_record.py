@@ -265,12 +265,28 @@ _DRUG_LABEL = {"pill": "contraceptive pill", "birth control": "contraceptive pil
 def _drugs_in(fragment: str) -> list[str]:
     out = []
     for m in _DRUG_WITH_DOSE.finditer(fragment):
-        item = _tidy(m.group(0))
-        out.append(_DRUG_LABEL.get(item.lower(), item))
+        raw = m.group(0)
+        # "warfarin daily" is warfarin; with a dose, the schedule is kept ("rosuvastatin 10mg daily").
+        item = _tidy(raw if re.search(r"\d", raw) else _FREQUENCY.sub("", raw))
+        if item:
+            out.append(_DRUG_LABEL.get(item.lower(), item))
     return out
 
 
 _ALLERGY_WORDS = re.compile(r"\b(?:allerg(?:ic|y|ies)|reactions?\s+to|intoleran(?:t|ce)|can'?t\s+(?:take|tolerate))\b", re.IGNORECASE)
+
+
+# "Can I take warfarin while pregnant?" asks about a medicine; it does not say
+# the person takes it, and was saved to their record as a current medication.
+_HYPOTHETICAL = re.compile(
+    r"\b(?:can|could|should|may|shall|must)\s+I\s+(?:take|use|start|have|give|try|switch\s+to)\b|"
+    r"\bis\s+it\s+(?:safe|ok|okay|alright|fine|dangerous|bad)\s+to\s+(?:take|use|have)\b|"
+    r"\bwhat\s+(?:if|happens\s+if)\s+I\s+(?:take|took|use|start)\b|"
+    r"\b(?:thinking\s+(?:of|about)|considering|planning\s+to)\s+(?:taking|starting|using|take|start|use)\b|"
+    r"\b(?:if|whether)\s+I\s+(?:can|could|should)\b", re.IGNORECASE)
+_FREQUENCY = re.compile(r"\s+(?:daily|every\s+day|once\s+a\s+day|twice\s+(?:a\s+)?day|twice\s+daily|"
+                        r"at\s+night|in\s+the\s+(?:morning|evening)|regularly|as\s+needed|every\s+\w+\s+hours?)\b.*$",
+                        re.IGNORECASE)
 
 
 def _medications(clauses: list[str]) -> tuple[list[str], list[str]]:
@@ -283,6 +299,9 @@ def _medications(clauses: list[str]) -> tuple[list[str], list[str]]:
             clause = clause[: cut.start()]
         if _QUESTION_ABOUT.match(clause) and not re.search(r"\bI\b", clause):
             continue
+        hypo = _HYPOTHETICAL.search(clause)
+        if hypo:
+            clause = clause[: hypo.start()]
         past_cue = _PAST_MED_CUE.search(clause)
         cur_cue = _CURRENT_MED_CUE.search(clause)
         if past_cue:

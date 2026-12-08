@@ -303,18 +303,27 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
             # only if something under it survives, and never kept alone.
             pending_label = line
             continue
-        kept, removed_before = [], removed
+        kept, removed_before, marker = [], removed, None
         for sent in _SENTENCE_SPLIT.split(line.strip()):
             s = sent.strip()
+            if not re.search(r"[A-Za-z]{2}", s) and s not in verified:
+                # A list number ("1.") is kept only with the sentence after it,
+                # never as a bare "1." when that sentence is removed.
+                marker = s
+                continue
+            keep = False
             if s in verified:
-                kept.append(s)
+                keep = True
                 kept_claims += 1
             elif s in flagged:
                 removed += 1
             elif len(s) <= 15 or _DISCLAIMER.search(s) or _ESCALATION.search(s) or (self_care and _is_vetted(s)):
-                kept.append(s)
+                keep = True
             else:
                 removed += 1
+            if keep:
+                kept.append(f"{marker} {s}" if marker else s)
+            marker = None
         if kept and removed > removed_before:
             # The sentence before was removed, so a leading "also" now refers to nothing.
             m = _DANGLING_ALSO.match(kept[0])
@@ -328,8 +337,8 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
                 out.append(pending_label)
                 pending_label = None
             out.append(" ".join(kept))
-        else:
-            pending_label = None
+        # A label stays pending through removed lines: it is shown if anything
+        # under it survives, even when its first item was removed.
     if not kept_claims:
         return answer, -1
     text = "\n".join(out).strip()
