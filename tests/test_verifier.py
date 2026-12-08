@@ -164,3 +164,18 @@ def test_intake_extraction_guards():
     got = extract_intake_fields("I have no history of asthma; diagnosed with hypertension, taking lisinopril 10mg.")
     assert got["conditions"] == "hypertension"
     assert got["medications"] == "lisinopril 10mg"
+
+
+def test_contraindication_with_its_reason_is_not_a_negation_conflict():
+    from src.agents.verifier import verify_evidence
+
+    evidence = [("warfarin", "Warfarin sodium tablets are contraindicated in women who are pregnant. "
+                 "Warfarin sodium exposure during pregnancy causes a recognized pattern of major congenital "
+                 "malformations (warfarin embryopathy and fetotoxicity), fatal fetal hemorrhage, and an "
+                 "increased risk of spontaneous abortion and fetal mortality.", {})]
+    claim = ("Warfarin is contraindicated in pregnancy because it can cause fetal harm, including major congenital "
+             "malformations (warfarin embryopathy and fetotoxicity), fatal fetal hemorrhage, an increased risk of "
+             "spontaneous abortion, and fetal mortality.")
+    assert verify_evidence(claim, evidence)["status"] == "PASS"
+    denied = [("drug", "There is no contraindication to use in pregnancy for this drug.", {})]
+    assert verify_evidence("This drug is contraindicated in pregnancy.", denied)["status"] != "PASS"

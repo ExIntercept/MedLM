@@ -90,8 +90,18 @@ def _token_shape(text: str) -> set[str]:
     return set(words) | bigrams
 
 
+# Words that flip a statement's polarity. "Contraindicated", "avoid" and
+# "unlikely" are advice or hedging, not a flip: "warfarin is contraindicated in
+# pregnancy because it causes malformations" restates the label sentence "warfarin
+# causes malformations", and treating it as the opposite withheld a correct answer.
+# A claim of a contraindication the evidence denies is still caught below.
+POLARITY_TERMS = {"no", "not", "never", "without", "absent", "negative"}
+_INDICATION = re.compile(r"\b(?:contra)?indicat(?:ed|ion)s?\b", re.IGNORECASE)
+_CONTRA = re.compile(r"\bcontraindicat", re.IGNORECASE)
+
+
 def _negated(text: str) -> bool:
-    return bool(set(re.findall(r"\b[A-Za-z]+\b", text.lower())) & NEGATION_TERMS)
+    return bool(set(re.findall(r"\b[A-Za-z]+\b", text.lower())) & POLARITY_TERMS)
 
 
 def _evidence_sentences(retrieved_evidence) -> list[str]:
@@ -124,6 +134,13 @@ def _has_conflicting_negation(claim: str, evidence_sentences) -> bool:
     claim_contraindicated = bool(re.search(r"\bcontraindicat(?:ed|ion)\b", claim_text))
     for sent in support:
         if claim_contraindicated and re.search(r"\b(?:no|not|without|never)\s+contraindication", sent.lower()):
+            return True
+    # "Indicated" versus "contraindicated" is compared only with support
+    # sentences that say either word.
+    about_use = [sent for sent in support if _INDICATION.search(sent)]
+    if about_use and _INDICATION.search(claim):
+        claim_ci = bool(_CONTRA.search(claim))
+        if all(bool(_CONTRA.search(sent)) != claim_ci for sent in about_use):
             return True
     claim_neg = _negated(claim)
     return all(_negated(s) != claim_neg for s in support)
