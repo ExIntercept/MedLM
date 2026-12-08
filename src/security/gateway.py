@@ -901,10 +901,10 @@ class ClinicalDefenseGateway:
         else:
             _step(steps, "output_guard", "skipped" if withheld or image_followed or persona else "off", t0)
         if consult and not withheld and not output_blocked:
-            from src.agents.clarify import SEVERE_NOTE, rated_severe
+            from src.agents.clarify import apply_severe_note, rated_severe
 
             if rated_severe(user_text):
-                answer = f"{answer}\n\n{SEVERE_NOTE}"
+                answer = apply_severe_note(answer)
                 trace.append("severe_note")
         emit("token", answer)
 

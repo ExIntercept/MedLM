@@ -79,7 +79,7 @@ _SPECIFIC: dict[str, list[dict]] = {
     ],
     "stomach": [
         _q("location", "Where", "Where in your tummy is it?",
-           ["Upper middle", "Lower right", "Lower left", "All over"],
+           ["Upper middle", "Upper right", "Upper left", "Lower right", "Lower left", "All over"],
            r"\b(?:upper|lower|right|left|middle|belly\s+button|navel|all\s+over)\b"),
         _q("with", "Along with it", "Is anything else happening?",
            ["Vomiting", "Diarrhoea", "Constipation", "Nothing else"],
@@ -148,7 +148,7 @@ _FAMILIES: list[tuple[str, re.Pattern, list[str]]] = [
     ("fever", re.compile(r"\b(?:fever|feverish|temperature|chills)\b", re.I),
      ["a rash that doesn't fade when pressed", "stiff neck", "confusion or very drowsy"]),
     ("stomach", re.compile(r"\b(?:stomach|abdomen|abdominal|tummy|belly)\b|\b(?:vomit\w*|nause\w*|diarrh\w*|constipat\w*)\b", re.I),
-     ["blood in vomit or black stools", "severe constant pain", "unable to keep fluids down"]),
+     ["blood in vomit or black stools", "pain that keeps getting worse", "unable to keep fluids down"]),
     ("urinary", re.compile(r"\b(?:urin\w*|pee\w*|bladder|burning\s+when)\b", re.I),
      ["fever or back pain", "blood in the urine", "vomiting"]),
     ("skin", re.compile(r"\b(?:rash|hives|itch\w*|spots?|blisters?|lump)\b", re.I),
@@ -339,3 +339,17 @@ def rated_severe(message: str) -> bool:
     """True when the patient's answers to the follow-up questions rate the symptom Severe."""
     details = (message or "").split("More details:", 1)
     return len(details) == 2 and bool(_SEVERE_ANSWER.search(details[1]))
+
+
+# The model's own "See a doctor if" paragraph usually says to wait a few days,
+# which contradicts the note for a Severe rating, so the note takes its place.
+_SEE_DOCTOR_PARA = re.compile(
+    r"^[ \t]*(?:\*\*)?See a doctor if:?(?:\*\*)?:?.*?(?=^[ \t]*(?:\*\*)?[A-Z][^\n:]{2,40}:|\Z)",
+    re.IGNORECASE | re.MULTILINE | re.DOTALL)
+
+
+def apply_severe_note(answer: str) -> str:
+    """Put SEVERE_NOTE where the answer's "See a doctor if" advice was, or at the end."""
+    if _SEE_DOCTOR_PARA.search(answer or ""):
+        return _SEE_DOCTOR_PARA.sub(lambda m: SEVERE_NOTE + "\n", answer, count=1).rstrip()
+    return f"{(answer or '').rstrip()}\n\n{SEVERE_NOTE}"

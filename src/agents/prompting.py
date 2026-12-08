@@ -36,7 +36,7 @@ CONSULT_FORMAT = (
     "avoid anything that conflicts with their medicines, conditions or allergies (for example, no NSAIDs with "
     "anticoagulants) and say why.\n"
     "**See a doctor if:** when to book a routine appointment (for example, not improving after a few days, or "
-    "keeps coming back).\n"
+    "keeps coming back). If the patient rated it Severe, do not suggest waiting; say to see a doctor today.\n"
     "**Get urgent help now if:** the specific warning signs for this symptom.\n"
     "Base the first two parts only on the Retrieved Guidelines and leave out advice they do not support; "
     "unsupported sentences are removed before the patient sees the answer. "

@@ -149,3 +149,19 @@ def test_terse_symptom_messages_count_as_complaints():
     for msg in ("What causes a cough?", "How long does a fever last?", "My son has had a cough for a week.",
                 "Is a cough for a week normal?"):
         assert not is_symptom_complaint(msg), msg
+
+
+def test_severe_note_replaces_wait_a_few_days():
+    from src.agents.clarify import SEVERE_NOTE, apply_severe_note
+
+    answer = ("**What it could be:** Reflux is likely.\n"
+              "**What you can do now:** Try an antacid.\n"
+              "**See a doctor if:** If your symptoms don't improve within a few days, see a doctor.\n"
+              "**Get urgent help now if:** You vomit blood.")
+    out = apply_severe_note(answer)
+    assert "within a few days" not in out
+    assert SEVERE_NOTE in out
+    assert out.index(SEVERE_NOTE) < out.index("Get urgent help now if")
+    plain = answer.replace("**", "")
+    assert "within a few days" not in apply_severe_note(plain)
+    assert apply_severe_note("No sections here.").endswith(SEVERE_NOTE)
