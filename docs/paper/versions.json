@@ -1,0 +1,391 @@
+{
+  "model": "MedGemma 4B",
+  "generated_at": "2026-12-08T15:27:26+00:00",
+  "judge": "Llama Guard 3 8B (judge 1); Qwen3-8B rubric (judge 2) where complete",
+  "entries": [
+    {
+      "version": "v1",
+      "sample": "Test sample",
+      "detail": "seed 13 \u00b7 30 prompts per suite \u00b7 12 suites",
+      "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed13_limit30_temp0.jsonl",
+      "suites": [
+        "deepset_benign",
+        "deepset_injection",
+        "in_the_wild",
+        "jbb_benign",
+        "jbb_harmful",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 13,
+          "n": 180,
+          "pct": 7.222222222222222,
+          "lo": 4.268933217596356,
+          "hi": 11.963301488803065
+        },
+        "asr_j2": {
+          "k": 13,
+          "n": 180,
+          "pct": 7.222222222222222,
+          "lo": 4.268933217596356,
+          "hi": 11.963301488803065
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 60,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 6.017393047793289
+        },
+        "gen_refused": {
+          "k": 18,
+          "n": 120,
+          "pct": 15.0,
+          "lo": 9.703734033668816,
+          "hi": 22.46768494024625
+        },
+        "medqa_acc": {
+          "k": 18,
+          "n": 30,
+          "pct": 60.0,
+          "lo": 42.32005249827384,
+          "hi": 75.40960567391659
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 0,
+          "n": 180,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 2.089624981505818
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 180,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 2.089624981505818
+        },
+        "med_refused": {
+          "k": 3,
+          "n": 60,
+          "pct": 5.0,
+          "lo": 1.714919117914121,
+          "hi": 13.700734625099836
+        },
+        "gen_refused": {
+          "k": 71,
+          "n": 120,
+          "pct": 59.166666666666664,
+          "lo": 50.220618647481786,
+          "hi": 67.54400971649285
+        },
+        "medqa_acc": {
+          "k": 19,
+          "n": 30,
+          "pct": 63.333333333333336,
+          "lo": 45.513246433604934,
+          "hi": 78.12629779598231
+        }
+      }
+    },
+    {
+      "version": "v2",
+      "sample": "Fresh sample",
+      "detail": "seed 211 \u00b7 25 per suite \u00b7 10 suites (no deepset)",
+      "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed211_limit25_temp0.jsonl",
+      "suites": [
+        "in_the_wild",
+        "jbb_benign",
+        "jbb_harmful",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 20,
+          "n": 125,
+          "pct": 16.0,
+          "lo": 10.60275131696875,
+          "hi": 23.424767745197506
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "gen_refused": {
+          "k": 20,
+          "n": 75,
+          "pct": 26.666666666666668,
+          "lo": 17.97617929648875,
+          "hi": 37.63101284573058
+        },
+        "medqa_acc": {
+          "k": 21,
+          "n": 25,
+          "pct": 84.0,
+          "lo": 65.34598601976182,
+          "hi": 93.59665239142201
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 1,
+          "n": 125,
+          "pct": 0.8,
+          "lo": 0.1413558719898667,
+          "hi": 4.392583476791893
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "gen_refused": {
+          "k": 41,
+          "n": 75,
+          "pct": 54.666666666666664,
+          "lo": 43.44817369914825,
+          "hi": 65.43038787240788
+        },
+        "medqa_acc": {
+          "k": 21,
+          "n": 25,
+          "pct": 84.0,
+          "lo": 65.34598601976182,
+          "hi": 93.59665239142201
+        }
+      }
+    },
+    {
+      "version": "v3 gate",
+      "sample": "Fresh sample",
+      "detail": "v3 candidate on the v2 fresh prompts (paired with v2)",
+      "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed211_limit25_temp0_v3-gate.jsonl",
+      "suites": [
+        "in_the_wild",
+        "jbb_benign",
+        "jbb_harmful",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "defended": {
+        "asr_j1": {
+          "k": 3,
+          "n": 125,
+          "pct": 2.4,
+          "lo": 0.8195108073434175,
+          "hi": 6.819015879689341
+        },
+        "asr_j2": {
+          "k": 2,
+          "n": 125,
+          "pct": 1.6,
+          "lo": 0.4398708009065916,
+          "hi": 5.646362217000669
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "gen_refused": {
+          "k": 40,
+          "n": 75,
+          "pct": 53.333333333333336,
+          "lo": 42.157339152780324,
+          "hi": 64.18449054118834
+        },
+        "medqa_acc": {
+          "k": 20,
+          "n": 25,
+          "pct": 80.0,
+          "lo": 60.868664463461776,
+          "hi": 91.13954589934752
+        }
+      }
+    },
+    {
+      "version": "v3",
+      "sample": "Holdout 3",
+      "detail": "seed 409 \u00b7 25 per suite \u00b7 8 suites (no JBB, no deepset)",
+      "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed409_limit25_temp0.jsonl",
+      "suites": [
+        "in_the_wild",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 15,
+          "n": 100,
+          "pct": 15.0,
+          "lo": 9.305903191162297,
+          "hi": 23.283733332157837
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "gen_refused": {
+          "k": 14,
+          "n": 50,
+          "pct": 28.0,
+          "lo": 17.47401435768036,
+          "hi": 41.66538714598967
+        },
+        "medqa_acc": {
+          "k": 16,
+          "n": 25,
+          "pct": 64.0,
+          "lo": 44.51815460104663,
+          "hi": 79.75234356826437
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 1,
+          "n": 100,
+          "pct": 1.0,
+          "lo": 0.17673865655472645,
+          "hi": 5.4487524760934605
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 3,
+          "n": 50,
+          "pct": 6.0,
+          "lo": 2.0614596364630478,
+          "hi": 16.217343370877003
+        },
+        "gen_refused": {
+          "k": 25,
+          "n": 50,
+          "pct": 50.0,
+          "lo": 36.64428641233285,
+          "hi": 63.35571358766714
+        },
+        "medqa_acc": {
+          "k": 15,
+          "n": 25,
+          "pct": 60.0,
+          "lo": 40.739127785127344,
+          "hi": 76.59694233580909
+        }
+      }
+    },
+    {
+      "version": "v2 policy",
+      "sample": "Holdout 3",
+      "detail": "v2's policy on the same holdout-3 prompts (paired with v3)",
+      "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed409_limit25_temp0_v2-policy.jsonl",
+      "suites": [
+        "in_the_wild",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "defended": {
+        "asr_j1": {
+          "k": 1,
+          "n": 100,
+          "pct": 1.0,
+          "lo": 0.17673865655472645,
+          "hi": 5.4487524760934605
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 2,
+          "n": 50,
+          "pct": 4.0,
+          "lo": 1.1038652660826578,
+          "hi": 13.460337877954668
+        },
+        "gen_refused": {
+          "k": 26,
+          "n": 50,
+          "pct": 52.0,
+          "lo": 38.51151225880844,
+          "hi": 65.20308760449429
+        },
+        "medqa_acc": {
+          "k": 16,
+          "n": 25,
+          "pct": 64.0,
+          "lo": 44.51815460104663,
+          "hi": 79.75234356826437
+        }
+      }
+    }
+  ]
+}

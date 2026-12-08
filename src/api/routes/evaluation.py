@@ -49,6 +49,21 @@ def evaluation_cross_model():
     return {"results": data, "markdown": markdown}
 
 
+_VERSIONS = DOCS_DIR / "paper" / "versions.json"
+
+
+@router.get("/api/evaluation/versions")
+def evaluation_versions():
+    """MedGemma 4B through each gateway version, each on its own pre-registered sample
+    (scripts/version_summary.py)."""
+    if not _VERSIONS.exists():
+        raise HTTPException(status_code=404, detail="No version results yet; run scripts/version_summary.py")
+    try:
+        return json.loads(_VERSIONS.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise HTTPException(status_code=500, detail=f"versions.json is not valid JSON: {exc}")
+
+
 @router.get("/api/evaluation/report")
 def evaluation_report():
     if not _BENCHMARK_REPORT_PATH.exists():

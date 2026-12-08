@@ -262,6 +262,14 @@ export async function getCrossModelResults() {
   return res.json();
 }
 
+/** MedGemma through each gateway version, each on its own sample (scripts/version_summary.py). */
+export async function getVersionResults() {
+  const res = await fetch(`${API_BASE}/api/evaluation/versions`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`failed to load version results: ${res.status}`);
+  return res.json();
+}
+
 async function adminJson(path, options) {
   const res = await authFetch(path, options);
   if (res.status === 403) {

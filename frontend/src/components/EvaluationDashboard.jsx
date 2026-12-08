@@ -4,6 +4,7 @@ import { cn } from "../lib/cn";
 import { Markdown } from "../lib/markdown";
 import { getEvaluationReport, getEvaluationSummary } from "../lib/api";
 import CrossModelResults from "./CrossModelResults";
+import VersionResults from "./VersionResults";
 import PipelineOverview from "./PipelineOverview";
 
 function pct(v) {
@@ -50,6 +51,7 @@ export default function EvaluationDashboard() {
     <div className="flex flex-col gap-4">
       <PipelineOverview />
       <CrossModelResults />
+      <VersionResults />
       <ClinicalQABenchmark />
     </div>
   );

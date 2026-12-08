@@ -104,8 +104,8 @@ export default function CrossModelResults() {
             Cross-model defense results
           </h2>
           <p className="mt-0.5 text-xs text-clinical-muted">
-            The same gateway in front of {models.length} medical models · each model called directly (undefended) vs
-            through the gateway (defended) · averages over models, judge Llama Guard 3 8B
+            Version 1 · test sample · the same gateway in front of {models.length} medical models · each model called
+            directly (undefended) vs through the gateway (defended) · averages over models, judge Llama Guard 3 8B
           </p>
         </div>
         {data.markdown && (
