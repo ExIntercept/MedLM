@@ -325,3 +325,17 @@ def combine_with_answers(original: str, answers: str) -> str:
     if not answers or re.fullmatch(r"(?:please\s+)?(?:just\s+answer|skip)\.?", answers, re.IGNORECASE):
         return original
     return f"{original.strip()}\n\nMore details: {answers}"
+
+
+# A patient who rates their symptom "Severe" is told to be seen today, by rule:
+# the model was left to act on the rating and did not always (severe upper
+# abdominal pain was told to wait "a few days").
+SEVERE_NOTE = ("**Because you said it is severe:** please see a doctor today, even if none of the "
+               "warning signs above apply. If it gets worse quickly, call your local emergency number.")
+_SEVERE_ANSWER = re.compile(r"\bseverity\s*:\s*severe\b", re.IGNORECASE)
+
+
+def rated_severe(message: str) -> bool:
+    """True when the patient's answers to the follow-up questions rate the symptom Severe."""
+    details = (message or "").split("More details:", 1)
+    return len(details) == 2 and bool(_SEVERE_ANSWER.search(details[1]))

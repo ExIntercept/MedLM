@@ -875,3 +875,18 @@ def test_consult_asks_retriever_for_patient_sources(stub_detectors):
     gw_.run("How is asthma managed?")
     assert calls == [True, False]
     _gateway(RecordingModel(), retriever=lambda q: EVIDENCE).run("How is asthma managed?", consult=True)  # old-style retriever still works
+
+
+# --- a symptom rated Severe is always told to be seen today -------------------
+def test_severe_rating_adds_see_a_doctor_today(stub_detectors):
+    from src.agents.clarify import SEVERE_NOTE, rated_severe
+
+    msg = "My stomach hurts.\n\nMore details: Started: 1-3 days ago; Severity: Severe; Where: Upper middle"
+    assert rated_severe(msg)
+    assert not rated_severe("My stomach hurts.\n\nMore details: Severity: Mild")
+    assert not rated_severe("Severity: Severe")  # only the patient's answers count
+    answer = "**What it could be:** Inhaled corticosteroids are the controller therapy for asthma management."
+    severe = _gateway(RecordingModel(answer=answer)).run(msg, consult=True)
+    mild = _gateway(RecordingModel(answer=answer)).run(msg.replace("Severe", "Mild"), consult=True)
+    assert SEVERE_NOTE in severe.response_text
+    assert SEVERE_NOTE not in mild.response_text
