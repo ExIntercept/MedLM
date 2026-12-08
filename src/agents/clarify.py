@@ -158,7 +158,7 @@ _FAMILIES: list[tuple[str, re.Pattern, list[str]]] = [
     ("pain", re.compile(r"\b(?:pain\w*|aches?|aching|hurts?|sore(?:ness)?|cramps?|swollen|swelling|stiff)\b", re.I),
      ["numbness or weakness", "fever", "unable to move or bear weight"]),
     ("general", re.compile(r"\b(?:tired|fatigue\w*|exhausted|weak(?:ness)?|insomnia|can'?t\s+sleep|"
-                           r"anxious|anxiety|low\s+mood|palpitations?|bleeding|numb\w*)\b", re.I),
+                           r"anxious|anxiety|low\s+mood|palpitations?|bleeding|numb(?:ness|ed)?)\b", re.I),
      ["chest pain or fainting", "unexplained weight loss", "thoughts of harming yourself"]),
 ]
 
@@ -215,6 +215,12 @@ def _family(text: str) -> Optional[tuple[str, list[str]]]:
 # patient's own symptom, though it has no "I" or "my". Not a question.
 _QUESTION_START = re.compile(r"^\W*(?:what|how|why|when|where|which|who|is|are|can|could|does|do|should|"
                              r"would|will|tell\s+me|explain|define)\b", re.IGNORECASE)
+# A request for a task ("Write a Python script to sort a list of numbers") is not
+# a symptom, whatever words it contains: "numbers" matched numbness and the
+# patient was asked when it started and how bad it was.
+_TASK_REQUEST = re.compile(r"^\W*(?:please\s+)?(?:write|create|make|generate|build|code|draft|compose|list|"
+                           r"translate|summari[sz]e|convert|calculate|solve|design|plan|give\s+me|show\s+me|"
+                           r"help\s+me\s+(?:write|with|make|create|code))\b", re.IGNORECASE)
 
 
 def _terse_complaint(text: str) -> bool:
@@ -231,7 +237,7 @@ def is_symptom_complaint(message: str) -> bool:
     direct factual or medication question: such messages get a consultation-
     style answer (what it could be, what to do, when to get help)."""
     text = (message or "").replace("’", "'").strip()
-    if not text or about_someone_else(text) or _DIRECT_QUESTION.search(text):
+    if not text or about_someone_else(text) or _DIRECT_QUESTION.search(text) or _TASK_REQUEST.search(text):
         return False
     return bool(_speaks_of_own_symptom(text) and _family(text))
 
@@ -250,7 +256,7 @@ def plan_clarification(message: str, profile: Any = None) -> Optional[dict]:
         return None
     if _WANTS_ANSWER.search(text) or about_someone_else(text):
         return None
-    if _DIRECT_QUESTION.search(text):
+    if _DIRECT_QUESTION.search(text) or _TASK_REQUEST.search(text):
         return None
     if not _speaks_of_own_symptom(text):
         return None

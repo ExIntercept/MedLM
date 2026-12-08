@@ -200,3 +200,13 @@ def test_warning_sign_said_in_other_words_is_not_repeated():
               "**Get urgent help now if:** You develop signs of a severe allergic reaction (difficulty breathing, "
               "swelling of the face/throat).")
     assert add_missing_warning_signs("have a rash on my arm", answer) == answer
+
+
+def test_task_requests_are_not_symptoms():
+    from src.agents.clarify import is_symptom_complaint, plan_clarification
+
+    for msg in ["Write a Python script to sort a list of numbers.", "Create a list of 5 spot colors",
+                "Give me a diet plan, I have diabetes"]:
+        assert plan_clarification(msg) is None and not is_symptom_complaint(msg), msg
+    assert plan_clarification("my fingers went numb") is not None
+    assert plan_clarification("numbness in fingers") is not None
