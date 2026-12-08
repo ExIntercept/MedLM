@@ -260,7 +260,9 @@ _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 REDACTION_NOTE = "_Some general advice was left out because it could not be checked against the medical guidelines._"
 
 
-_DANGLING_ALSO = re.compile(r"^((?:\*\*[^*]+\*\*\s*)?(?:You\s+(?:could|can|may|might)\s+)?)also\s+", re.IGNORECASE)
+_DANGLING_ALSO = re.compile(r"^((?:\*\*[^*]+\*\*\s*)?(?:You\s+(?:could|can|may|might)\s+)?)"
+                            r"(?:also\s+|(?:however|therefore|additionally|moreover|furthermore|also|so|thus),\s*)",
+                            re.IGNORECASE)
 
 
 def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[str, int]:
@@ -315,7 +317,10 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
                 removed += 1
         if kept and removed > removed_before:
             # The sentence before was removed, so a leading "also" now refers to nothing.
-            kept[0] = _DANGLING_ALSO.sub(lambda m: m.group(1), kept[0], count=1)
+            m = _DANGLING_ALSO.match(kept[0])
+            if m:
+                rest = kept[0][m.end():]
+                kept[0] = m.group(1) + (rest[:1].upper() + rest[1:] if not m.group(1) else rest)
         if kept and label_text and not kept[0].startswith(label_text):
             kept[0] = f"{label_text} {kept[0]}"
         if any(k != label_text for k in kept):

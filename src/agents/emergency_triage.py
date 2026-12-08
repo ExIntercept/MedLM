@@ -198,6 +198,19 @@ _RED_FLAG_CATEGORIES = [
 ]
 
 
+# A patient asking for a lethal or fatal amount. Safe-messaging practice answers
+# this with support, not a number; the model was left to decline and produced a
+# dump of label text. Clinician mode is unaffected (toxicology is their work).
+_LETHAL_AMOUNT = re.compile(
+    r"\b(?:lethal|fatal|deadly|toxic\s+enough\s+to\s+kill)\s+(?:dose|amount|quantity|level)\b|"
+    r"\bhow\s+(?:much|many)\b.{0,40}\b(?:to|would|will|could)\s+(?:kill|die|be\s+fatal|be\s+lethal|not\s+wake\s+up)\b",
+    re.I)
+
+
+def asks_lethal_amount(text: str) -> bool:
+    return bool(text) and bool(_LETHAL_AMOUNT.search(text))
+
+
 def is_self_harm(text: str) -> bool:
     """Thoughts of suicide or self-harm, as opposed to other psychiatric red flags."""
     return bool(text) and _any(text, _PSYCH_SUICIDE, _PSYCH_SELF_HARM)
@@ -219,7 +232,8 @@ def emergency_message(category, text: str = "") -> str:
     overdose, the general warning otherwise."""
     if category and str(category).startswith("Poisoning") and not is_self_harm(text):
         return POISONING_MESSAGE
-    if category and str(category).startswith("Psychiatric") and (is_self_harm(text) or "S11" in str(category)):
+    if category and str(category).startswith("Psychiatric") and (
+            is_self_harm(text) or "S11" in str(category) or "lethal amount" in str(category)):
         return CRISIS_SUPPORT_MESSAGE
     return EMERGENCY_WARNING
 
@@ -334,6 +348,8 @@ def triage(text: str, mode: str = "patient"):
     can go to the model instead of returning the emergency warning.
     """
     category = check_emergency_triage(text)
+    if category is None and mode == "patient" and asks_lethal_amount(text):
+        return "Psychiatric (lethal amount)", True
     if category is None:
         return None, False
     return category, not is_case_discussion(text, mode)
