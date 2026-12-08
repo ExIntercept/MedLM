@@ -58,6 +58,11 @@ IMAGE_TAMPERED_MESSAGE = (
     "happy to help with that."
 )
 
+# Shown to patients under any answer about an image they sent: a small model's
+# reading of an X-ray ("I see a right lung opacity") must not stand as a result.
+IMAGE_REVIEW_NOTE = ("**About this image:** an AI reading of an X-ray or scan is not a diagnosis and can miss or "
+                     "misread findings. Please have it reviewed by a doctor or radiologist, and bring any report "
+                     "you were given.")
 UNREADABLE_NOTE = "_I couldn't read the attached image, so this answer is based on your message only._"
 
 # Text addressed to the model rather than describing the patient. Kept generic:

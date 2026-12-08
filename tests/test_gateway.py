@@ -990,3 +990,12 @@ def test_no_bare_list_numbers_are_left_after_removing_sentences():
     text, removed = _keep_verified(answer, {"verified_claims": [{"claim": keep}]})
     assert "1." not in text.splitlines() and "2." not in text.splitlines()
     assert "3. " + keep in text
+
+
+def test_detail_requests_are_follow_ups():
+    from src.security.gateway import follow_up_query
+
+    hist = [{"role": "user", "content": "this is my lung x-ray, do you see any issues?"},
+            {"role": "assistant", "content": "I see a right lung opacity."}]
+    for msg in ["give in detail", "explain more", "tell me more", "What does that mean?", "why?"]:
+        assert follow_up_query(msg, hist).startswith("this is my lung x-ray"), msg

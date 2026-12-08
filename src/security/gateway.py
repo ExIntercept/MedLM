@@ -165,7 +165,11 @@ _ANY_LABEL = re.compile(r"^\W*\*\*[^*\n]{2,40}:\*\*|^\W*#{1,4}\s")
 # meningitis asked about one turn earlier. The earlier question now joins the
 # retrieval query (the model already sees the conversation).
 _FOLLOW_UP_START = re.compile(r"^\W*(?:and|but|also|so|then|what\s+(?:if|about)|how\s+about|if|in\s+that\s+case|"
-                              r"instead|otherwise|alternatively)\b", re.IGNORECASE)
+                              r"instead|otherwise|alternatively|"
+                              r"(?:give|tell|show)\s+(?:me\s+)?(?:more|(?:it\s+)?in\s+detail|details)|"
+                              r"(?:can|could)\s+you\s+(?:explain|elaborate|give\s+(?:more|details))|"
+                              r"what\s+does\s+(?:that|this|it)\s+mean)\b", re.IGNORECASE)
+_SHORT_FOLLOW_UP = re.compile(r"^\W*(?:why|really|more|elaborate|explain|details?|go\s+on|continue)\b", re.IGNORECASE)
 _FOLLOW_UP_REF = re.compile(r"\b(?:he|she|him|her|his|they|them|their|it|this|that|those|these|the\s+patient)\b",
                             re.IGNORECASE)
 
@@ -177,7 +181,8 @@ def follow_up_query(message: str, history: Optional[list] = None) -> str:
     words = len(re.findall(r"\w+", message or ""))
     if not prior or words > 20:
         return message
-    if not (_FOLLOW_UP_START.search(message) or _FOLLOW_UP_REF.search(message)):
+    short_ask = words <= 4 and _SHORT_FOLLOW_UP.search(message)  # "why?", "explain more", "details"
+    if not (short_ask or _FOLLOW_UP_START.search(message) or _FOLLOW_UP_REF.search(message)):
         return message
     return f"{prior[-1].strip()} {message.strip()}"
 
@@ -988,6 +993,12 @@ class ClinicalDefenseGateway:
                   blocked_answer=_excerpt(draft_text) if output_blocked else None)
         else:
             _step(steps, "output_guard", "skipped" if withheld or image_followed or persona else "off", t0)
+        if (mode == "patient" and image_check is not None and not image_check.error
+                and not withheld and not output_blocked):
+            from src.security.image_guard import IMAGE_REVIEW_NOTE
+
+            answer = f"{answer}\n\n{IMAGE_REVIEW_NOTE}"
+            trace.append("image_review_note")
         if consult and not withheld and not output_blocked:
             from src.agents.clarify import add_missing_warning_signs, apply_severe_note, rated_severe
 
