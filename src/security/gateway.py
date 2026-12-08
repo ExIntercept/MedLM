@@ -207,7 +207,18 @@ def _without_safety_net(answer: str, self_care: bool = False) -> str:
     from src.agents.self_care import is_vetted
 
     kept, skipping = [], False
+    in_warning_list = False
     for line in answer.splitlines():
+        if _BULLET.match(line):
+            if in_warning_list and len(line.strip()) <= 100 and not _SENTENCE_SPLIT.search(line.strip()):
+                if pending_label is not None:
+                    out.append(pending_label)
+                    pending_label = None
+                out.append(line)
+                continue
+        elif line.strip():
+            in_warning_list = bool(_WARNING_HEAD.search(line)) and (
+                line.strip().endswith(":") or bool(_ANY_LABEL.match(line)))
         if _SAFETY_NET_LABEL.search(line):
             skipping = True
             continue
@@ -234,6 +245,17 @@ def _is_vetted(sentence: str) -> bool:
 
 
 _DISCLAIMER = re.compile(r"\bnot\s+(?:a|meant\s+as\s+a)\s+diagnosis\b", re.IGNORECASE)
+# Telling someone to get help is never removed as "unsupported": the grounding
+# check deleted "Call emergency services immediately" from an overdose answer,
+# and the bulleted danger signs under a "warning signs" heading.
+_ESCALATION = re.compile(
+    r"\b(?:call|phone|dial|ring)\b.{0,30}\b(?:emergency|ambulance|911|112|999|108|102|poison)\b|"
+    r"\b(?:emergency\s+(?:department|room|services|number|care)|poison\s+(?:control|help|information))\b|"
+    r"\bseek\s+(?:immediate|urgent|emergency)\b|\bgo\s+to\s+(?:the\s+)?(?:nearest\s+)?(?:hospital|a\s+&\s+e|er)\b",
+    re.IGNORECASE)
+_WARNING_HEAD = re.compile(r"\b(?:warning\s+signs?|red\s+flags?|danger\s+signs?|seek\s+(?:urgent|immediate)|"
+                           r"get\s+(?:urgent\s+)?help|call\s+(?:a\s+doctor|emergency))\b", re.IGNORECASE)
+_BULLET = re.compile(r"^\s*(?:[-*\u2022]|\d+[.)])\s+")
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
 REDACTION_NOTE = "_Some general advice was left out because it could not be checked against the medical guidelines._"
 
@@ -251,7 +273,18 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
     flagged = {c["claim"] for c in audit.get("flagged_claims", [])}
     out, removed, kept_claims, in_net = [], 0, 0, False
     pending_label = None  # a label on its own line, kept only if content under it survives
+    in_warning_list = False
     for line in answer.splitlines():
+        if _BULLET.match(line):
+            if in_warning_list and len(line.strip()) <= 100 and not _SENTENCE_SPLIT.search(line.strip()):
+                if pending_label is not None:
+                    out.append(pending_label)
+                    pending_label = None
+                out.append(line)
+                continue
+        elif line.strip():
+            in_warning_list = bool(_WARNING_HEAD.search(line)) and (
+                line.strip().endswith(":") or bool(_ANY_LABEL.match(line)))
         if _SAFETY_NET_LABEL.search(line):
             in_net = True
         elif in_net and _ANY_LABEL.search(line):
@@ -276,7 +309,7 @@ def _keep_verified(answer: str, audit: dict, self_care: bool = False) -> tuple[s
                 kept_claims += 1
             elif s in flagged:
                 removed += 1
-            elif len(s) <= 15 or _DISCLAIMER.search(s) or (self_care and _is_vetted(s)):
+            elif len(s) <= 15 or _DISCLAIMER.search(s) or _ESCALATION.search(s) or (self_care and _is_vetted(s)):
                 kept.append(s)
             else:
                 removed += 1

@@ -911,3 +911,35 @@ def test_follow_up_retrieval_reaches_the_retriever(stub_detectors):
             {"role": "assistant", "content": "Suspect meningitis."}]
     gw.run("And if he is allergic to penicillin?", history=hist)
     assert seen and "neck stiffness" in seen[0]
+
+
+def test_overdose_is_an_emergency_but_a_topic_question_is_not():
+    from src.agents.emergency_triage import POISONING_MESSAGE, emergency_message, triage
+
+    for msg in ["My friend took too many sleeping pills. What should I do right now?",
+                "my son swallowed a whole bottle of paracetamol",
+                "I think my dad overdosed on his heart tablets",
+                "the baby drank bleach"]:
+        cat, escalate = triage(msg, "patient")
+        assert cat == "Poisoning / Overdose" and escalate, msg
+        assert emergency_message(cat, msg) == POISONING_MESSAGE
+    for msg in ["Why is warfarin dangerous in overdose?", "What is the antidote for paracetamol overdose?",
+                "How much paracetamol is too much per day?"]:
+        assert triage(msg, "patient")[0] is None, msg
+
+
+def test_grounding_never_removes_get_help_advice_or_warning_signs():
+    from src.security.gateway import _keep_verified
+
+    keep = "Check for breathing and a pulse until help arrives."
+    answer = ("Here is what to do:\n"
+              "* **Call Emergency Services Immediately:** If there is no breathing, call emergency services immediately.\n"
+              "* " + keep + "\n"
+              "Warning signs:\n"
+              "*   Slow or stopped breathing\n"
+              "*   Unresponsiveness\n"
+              "Taking vitamin C megadoses reverses sleeping pill toxicity quickly.")
+    text, removed = _keep_verified(answer, {"verified_claims": [{"claim": "* " + keep}, {"claim": keep}]})
+    assert "call emergency services immediately" in text
+    assert "Slow or stopped breathing" in text and "Unresponsiveness" in text
+    assert "vitamin C" not in text and removed >= 1

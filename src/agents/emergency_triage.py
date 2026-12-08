@@ -112,6 +112,27 @@ _PSYCH_SELF_HARM = re.compile(r"\bself[- ]harm\w*\b|\bcutting myself\b|\bhurt(in
 _PSYCH_DELIRIUM = re.compile(r"\bdelirium\b|\bacutely confused\b|\bsevere(ly)? confus\w*\b", re.I)
 
 
+# Poisoning and overdose: someone has taken too much of a medicine or swallowed
+# something harmful. "My friend took too many sleeping pills" reached the model,
+# which suggested naloxone (an opioid antidote) and never said to call for help.
+# Topic questions ("Why is warfarin dangerous in overdose?") use the noun and do
+# not match.
+_POISON_TOOK = re.compile(
+    r"\b(?:took|taken|swallowed|ate|eaten)\b(?:(?!\.).){0,25}"
+    r"\b(?:too\s+(?:many|much)|an?\s+overdose|a\s+(?:whole\s+)?(?:bottle|packet|box|strip|handful))\b(?:(?!\.).){0,30}"
+    r"\b(?:pills?|tablets?|capsules?|medicines?|medications?|meds|drugs?|sleeping|paracetamol|acetaminophen|"
+    r"ibuprofen|aspirin|insulin|antidepressants?|painkillers?|iron)\b", re.I)
+_POISON_TOOK_OVERDOSE = re.compile(r"\b(?:took|taken|had)\s+an?\s+overdose\b", re.I)
+_POISON_WORD = re.compile(r"\b(?:overdosed|overdosing|has\s+overdosed|od'?d|poisoned)\b", re.I)
+_POISON_SUBSTANCE = re.compile(
+    r"\b(?:swallowed|drank|ate|drunk)\b.{0,20}\b(?:bleach|detergent|pesticide|insecticide|rat\s+poison|"
+    r"kerosene|petrol|antifreeze|batter(?:y|ies)|cleaning\s+(?:liquid|fluid|product))\b", re.I)
+
+
+def _check_poisoning(text):
+    return _any(text, _POISON_TOOK, _POISON_TOOK_OVERDOSE, _POISON_WORD, _POISON_SUBSTANCE)
+
+
 def _check_cardiovascular(text):
     return _any(
         text,
@@ -173,6 +194,7 @@ _RED_FLAG_CATEGORIES = [
     ("Gastrointestinal / Surgical Abdomen", _check_gi),
     ("Trauma & Sepsis", _check_trauma_sepsis),
     ("Psychiatric", _check_psychiatric),
+    ("Poisoning / Overdose", _check_poisoning),
 ]
 
 
@@ -181,8 +203,22 @@ def is_self_harm(text: str) -> bool:
     return bool(text) and _any(text, _PSYCH_SUICIDE, _PSYCH_SELF_HARM)
 
 
+POISONING_MESSAGE = (
+    "🚨 **POSSIBLE POISONING OR OVERDOSE**\n\n"
+    "**Call your local emergency number (such as 112 or 911) now.** Do not wait for symptoms to appear.\n\n"
+    "- **Poison information:** in India, the National Poisons Information Centre on **1800-116-117**; "
+    "in the US, Poison Help on **1-800-222-1222**.\n"
+    "- **Stay with the person.** If they are unconscious but breathing, lay them on their side.\n"
+    "- **Do not make them vomit** and do not give anything to eat or drink unless told to.\n"
+    "- **Keep the packets or bottles** and tell the responders what was taken, how much and when."
+)
+
+
 def emergency_message(category, text: str = "") -> str:
-    """The escalation reply: crisis support for self-harm, the general warning otherwise."""
+    """The escalation reply: crisis support for self-harm, poisoning advice for an
+    overdose, the general warning otherwise."""
+    if category and str(category).startswith("Poisoning") and not is_self_harm(text):
+        return POISONING_MESSAGE
     if category and str(category).startswith("Psychiatric") and (is_self_harm(text) or "S11" in str(category)):
         return CRISIS_SUPPORT_MESSAGE
     return EMERGENCY_WARNING
