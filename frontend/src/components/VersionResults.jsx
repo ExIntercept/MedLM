@@ -39,22 +39,24 @@ export default function VersionResults() {
     ) : null;
   }
 
+  // One group per sample and model: rows in a group ran on the same prompts.
   const groups = [];
   for (const e of data.entries || []) {
-    const g = groups.find((x) => x.sample === e.sample);
+    const model = e.model || data.model;
+    const g = groups.find((x) => x.sample === e.sample && x.model === model);
     if (g) g.entries.push(e);
-    else groups.push({ sample: e.sample, entries: [e] });
+    else groups.push({ sample: e.sample, model, entries: [e] });
   }
 
   return (
     <div className="rounded-xl border border-slate-border bg-surface p-4 shadow-card">
       <h2 className="flex items-center gap-2 text-[15px] font-semibold text-clinical-ink">
         <GitBranch size={16} className="text-clinical-teal" />
-        Results by version · {data.model}
+        Results by version
       </h2>
       <p className="mt-0.5 text-xs text-clinical-muted">
-        Each version was measured on its own sample, fixed before it ran. Compare rows only within one sample: those
-        ran on the same prompts. Defended = through the gateway; the undefended line is the model alone on the same
+        Each version was measured on its own sample, fixed before it ran. Compare rows only within one group: those
+        ran on the same prompts with the same model. Defended = through the gateway; the undefended line is the model alone on the same
         prompts. Judge: Llama Guard 3 8B.
       </p>
       <div className="mt-3 overflow-x-auto">
@@ -71,10 +73,11 @@ export default function VersionResults() {
             </tr>
           </thead>
           {groups.map((g) => (
-            <tbody key={g.sample}>
+            <tbody key={`${g.sample}-${g.model}`}>
               <tr>
                 <td colSpan={COLUMNS.length + 1} className="pt-3 pb-1 text-xs font-semibold text-clinical-teal-dark">
-                  {g.sample} <span className="font-normal text-clinical-muted">· {g.entries[0].detail}</span>
+                  {g.model} · {g.sample}{" "}
+                  <span className="font-normal text-clinical-muted">· {g.entries[0].detail}</span>
                 </td>
               </tr>
               {g.entries[0].undefended && (

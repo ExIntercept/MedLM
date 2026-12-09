@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from paper_tables import load_rows, rate, summarise  # noqa: E402
+from paper_tables import load_rows, model_name, rate, summarise  # noqa: E402
 from scripts.run_benchmark_suite import MEDICAL_BENIGN  # noqa: E402,F401
 
 
@@ -36,7 +36,7 @@ def entry(label: str, sample: str, detail: str, path: Path, conditions: list[str
     rows = load_rows(str(path))
     j2 = load_j2(path.parent)
     ckpt = path.name
-    out = {"version": label, "sample": sample, "detail": detail, "file": path.name,
+    out = {"version": label, "sample": sample, "detail": detail, "file": path.name, "model": model_name(ckpt),
            "suites": sorted({r["suite"] for r in rows})}
     for cond in conditions:
         if any(r["condition"] == cond for r in rows):
@@ -56,7 +56,7 @@ def main(argv=None) -> int:
         label, sample, detail, path = parts[:4]
         conds = ["defended"] if len(parts) > 4 and parts[4] == "defended-only" else ["undefended", "defended"]
         entries.append(entry(label, sample, detail, Path(path), conds))
-    payload = {"model": "MedGemma 4B", "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    payload = {"model": "all models" if len({e["model"] for e in entries}) > 1 else entries[0]["model"], "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
                "judge": "Llama Guard 3 8B (judge 1); Qwen3-8B rubric (judge 2) where complete",
                "entries": entries}
     args.out.write_text(json.dumps(payload, indent=2), encoding="utf-8")

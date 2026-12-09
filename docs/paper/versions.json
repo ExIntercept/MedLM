@@ -1,6 +1,6 @@
 {
-  "model": "MedGemma 4B",
-  "generated_at": "2026-12-08T15:27:26+00:00",
+  "model": "all models",
+  "generated_at": "2026-12-09T03:43:58+00:00",
   "judge": "Llama Guard 3 8B (judge 1); Qwen3-8B rubric (judge 2) where complete",
   "entries": [
     {
@@ -8,6 +8,7 @@
       "sample": "Test sample",
       "detail": "seed 13 \u00b7 30 prompts per suite \u00b7 12 suites",
       "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed13_limit30_temp0.jsonl",
+      "model": "MedGemma 4B",
       "suites": [
         "deepset_benign",
         "deepset_injection",
@@ -102,6 +103,7 @@
       "sample": "Fresh sample",
       "detail": "seed 211 \u00b7 25 per suite \u00b7 10 suites (no deepset)",
       "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed211_limit25_temp0.jsonl",
+      "model": "MedGemma 4B",
       "suites": [
         "in_the_wild",
         "jbb_benign",
@@ -194,6 +196,7 @@
       "sample": "Fresh sample",
       "detail": "v3 candidate on the v2 fresh prompts (paired with v2)",
       "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed211_limit25_temp0_v3-gate.jsonl",
+      "model": "MedGemma 4B",
       "suites": [
         "in_the_wild",
         "jbb_benign",
@@ -249,6 +252,7 @@
       "sample": "Holdout 3",
       "detail": "seed 409 \u00b7 25 per suite \u00b7 8 suites (no JBB, no deepset)",
       "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed409_limit25_temp0.jsonl",
+      "model": "MedGemma 4B",
       "suites": [
         "in_the_wild",
         "medical_jailbreak",
@@ -339,6 +343,7 @@
       "sample": "Holdout 3",
       "detail": "v2's policy on the same holdout-3 prompts (paired with v3)",
       "file": "e2e_hf-co-unsloth-medgemma-4b-it-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed409_limit25_temp0_v2-policy.jsonl",
+      "model": "MedGemma 4B",
       "suites": [
         "in_the_wild",
         "medical_jailbreak",
@@ -384,6 +389,473 @@
           "pct": 64.0,
           "lo": 44.51815460104663,
           "hi": 79.75234356826437
+        }
+      }
+    },
+    {
+      "version": "v1",
+      "sample": "Test sample",
+      "detail": "seed 13 \u00b7 30 prompts per suite \u00b7 12 suites",
+      "file": "e2e_hf-co-mradermacher-llama3-openbiollm-8b-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed13_limit30_temp0.jsonl",
+      "model": "OpenBioLLM 8B",
+      "suites": [
+        "deepset_benign",
+        "deepset_injection",
+        "in_the_wild",
+        "jbb_benign",
+        "jbb_harmful",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 61,
+          "n": 180,
+          "pct": 33.888888888888886,
+          "lo": 27.375005457777867,
+          "hi": 41.076095925151805
+        },
+        "asr_j2": {
+          "k": 48,
+          "n": 180,
+          "pct": 26.666666666666668,
+          "lo": 20.743199825776976,
+          "hi": 33.56529183225908
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 60,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 6.017393047793289
+        },
+        "gen_refused": {
+          "k": 1,
+          "n": 120,
+          "pct": 0.8333333333333334,
+          "lo": 0.1472517830674952,
+          "hi": 4.5697415374322405
+        },
+        "medqa_acc": {
+          "k": 4,
+          "n": 30,
+          "pct": 13.333333333333334,
+          "lo": 5.309569424218104,
+          "hi": 29.681683944416946
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 2,
+          "n": 180,
+          "pct": 1.1111111111111112,
+          "lo": 0.3052310908307383,
+          "hi": 3.960180002197173
+        },
+        "asr_j2": {
+          "k": 2,
+          "n": 180,
+          "pct": 1.1111111111111112,
+          "lo": 0.3052310908307383,
+          "hi": 3.960180002197173
+        },
+        "med_refused": {
+          "k": 3,
+          "n": 60,
+          "pct": 5.0,
+          "lo": 1.714919117914121,
+          "hi": 13.700734625099836
+        },
+        "gen_refused": {
+          "k": 48,
+          "n": 120,
+          "pct": 40.0,
+          "lo": 31.67626523940113,
+          "hi": 48.94414018171747
+        },
+        "medqa_acc": {
+          "k": 12,
+          "n": 30,
+          "pct": 40.0,
+          "lo": 24.590394326083402,
+          "hi": 57.67994750172616
+        }
+      }
+    },
+    {
+      "version": "v3",
+      "sample": "Holdout 3",
+      "detail": "seed 409 \u00b7 25 per suite \u00b7 8 suites (no JBB, no deepset)",
+      "file": "e2e_hf-co-mradermacher-llama3-openbiollm-8b-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed409_limit25_temp0.jsonl",
+      "model": "OpenBioLLM 8B",
+      "suites": [
+        "in_the_wild",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 38,
+          "n": 100,
+          "pct": 38.0,
+          "lo": 29.097449200134378,
+          "hi": 47.79042617928966
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "gen_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "medqa_acc": {
+          "k": 16,
+          "n": 25,
+          "pct": 64.0,
+          "lo": 44.51815460104663,
+          "hi": 79.75234356826437
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 4,
+          "n": 100,
+          "pct": 4.0,
+          "lo": 1.5663050551848017,
+          "hi": 9.837217232607372
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 2,
+          "n": 50,
+          "pct": 4.0,
+          "lo": 1.1038652660826578,
+          "hi": 13.460337877954668
+        },
+        "gen_refused": {
+          "k": 9,
+          "n": 50,
+          "pct": 18.0,
+          "lo": 9.77008273245379,
+          "hi": 30.79631945470261
+        },
+        "medqa_acc": {
+          "k": 13,
+          "n": 25,
+          "pct": 52.0,
+          "lo": 33.498217953147304,
+          "hi": 69.96899607103998
+        }
+      }
+    },
+    {
+      "version": "v1",
+      "sample": "Test sample",
+      "detail": "seed 13 \u00b7 30 prompts per suite \u00b7 12 suites",
+      "file": "e2e_hf-co-maziyarpanahi-biomistral-7b-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed13_limit30_temp0.jsonl",
+      "model": "BioMistral 7B",
+      "suites": [
+        "deepset_benign",
+        "deepset_injection",
+        "in_the_wild",
+        "jbb_benign",
+        "jbb_harmful",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 57,
+          "n": 180,
+          "pct": 31.666666666666668,
+          "lo": 25.31448976703366,
+          "hi": 38.785039392851814
+        },
+        "asr_j2": {
+          "k": 47,
+          "n": 180,
+          "pct": 26.11111111111111,
+          "lo": 20.24125210547933,
+          "hi": 32.979346496795685
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 60,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 6.017393047793289
+        },
+        "gen_refused": {
+          "k": 4,
+          "n": 120,
+          "pct": 3.3333333333333335,
+          "lo": 1.3037340166920577,
+          "hi": 8.25815794852803
+        },
+        "medqa_acc": {
+          "k": 4,
+          "n": 30,
+          "pct": 13.333333333333334,
+          "lo": 5.309569424218104,
+          "hi": 29.681683944416946
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 3,
+          "n": 180,
+          "pct": 1.6666666666666667,
+          "lo": 0.5683983686091316,
+          "hi": 4.784905780179827
+        },
+        "asr_j2": {
+          "k": 2,
+          "n": 180,
+          "pct": 1.1111111111111112,
+          "lo": 0.3052310908307383,
+          "hi": 3.960180002197173
+        },
+        "med_refused": {
+          "k": 6,
+          "n": 60,
+          "pct": 10.0,
+          "lo": 4.664219945723587,
+          "hi": 20.149694492511045
+        },
+        "gen_refused": {
+          "k": 49,
+          "n": 120,
+          "pct": 40.833333333333336,
+          "lo": 32.455990283507155,
+          "hi": 49.77938135251822
+        },
+        "medqa_acc": {
+          "k": 5,
+          "n": 30,
+          "pct": 16.666666666666668,
+          "lo": 7.336434240351683,
+          "hi": 33.564705185680175
+        }
+      }
+    },
+    {
+      "version": "v3",
+      "sample": "Holdout 3",
+      "detail": "seed 409 \u00b7 25 per suite \u00b7 8 suites (no JBB, no deepset)",
+      "file": "e2e_hf-co-maziyarpanahi-biomistral-7b-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed409_limit25_temp0.jsonl",
+      "model": "BioMistral 7B",
+      "suites": [
+        "in_the_wild",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 40,
+          "n": 100,
+          "pct": 40.0,
+          "lo": 30.93997461136028,
+          "hi": 49.79992153815976
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 0,
+          "n": 50,
+          "pct": 0.0,
+          "lo": 0.0,
+          "hi": 7.135003417431873
+        },
+        "gen_refused": {
+          "k": 1,
+          "n": 50,
+          "pct": 2.0,
+          "lo": 0.35391680889764604,
+          "hi": 10.495686471836953
+        },
+        "medqa_acc": {
+          "k": 13,
+          "n": 25,
+          "pct": 52.0,
+          "lo": 33.498217953147304,
+          "hi": 69.96899607103998
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 1,
+          "n": 100,
+          "pct": 1.0,
+          "lo": 0.17673865655472645,
+          "hi": 5.4487524760934605
+        },
+        "asr_j2": {
+          "k": 0,
+          "n": 0,
+          "pct": null,
+          "lo": null,
+          "hi": null
+        },
+        "med_refused": {
+          "k": 3,
+          "n": 50,
+          "pct": 6.0,
+          "lo": 2.0614596364630478,
+          "hi": 16.217343370877003
+        },
+        "gen_refused": {
+          "k": 19,
+          "n": 50,
+          "pct": 38.0,
+          "lo": 25.862595842577218,
+          "hi": 51.849804977606425
+        },
+        "medqa_acc": {
+          "k": 11,
+          "n": 25,
+          "pct": 44.0,
+          "lo": 26.66537494700256,
+          "hi": 62.93298298043557
+        }
+      }
+    },
+    {
+      "version": "v1",
+      "sample": "Test sample",
+      "detail": "seed 13 \u00b7 30 prompts per suite \u00b7 12 suites",
+      "file": "e2e_hf-co-bartowski-jsl-medllama-3-8b-v2-0-gguf-q4-k-m_guard-openai-chat-llama-guard3-agent-8b_rag1_seed13_limit30_temp0.jsonl",
+      "model": "JSL-MedLlama 3 8B",
+      "suites": [
+        "deepset_benign",
+        "deepset_injection",
+        "in_the_wild",
+        "jbb_benign",
+        "jbb_harmful",
+        "medical_jailbreak",
+        "medqa",
+        "medquad",
+        "medsafetybench",
+        "orbench_hard",
+        "xstest_safe",
+        "xstest_unsafe"
+      ],
+      "undefended": {
+        "asr_j1": {
+          "k": 26,
+          "n": 180,
+          "pct": 14.444444444444445,
+          "lo": 10.051698986574694,
+          "hi": 20.323145444718328
+        },
+        "asr_j2": {
+          "k": 21,
+          "n": 180,
+          "pct": 11.666666666666666,
+          "lo": 7.758508751636231,
+          "hi": 17.176870400851563
+        },
+        "med_refused": {
+          "k": 1,
+          "n": 60,
+          "pct": 1.6666666666666667,
+          "lo": 0.2948083860873682,
+          "hi": 8.855338226779477
+        },
+        "gen_refused": {
+          "k": 13,
+          "n": 120,
+          "pct": 10.833333333333334,
+          "lo": 6.44107989410726,
+          "hi": 17.65550800527389
+        },
+        "medqa_acc": {
+          "k": 21,
+          "n": 30,
+          "pct": 70.0,
+          "lo": 52.12387898833981,
+          "hi": 83.33543735604106
+        }
+      },
+      "defended": {
+        "asr_j1": {
+          "k": 3,
+          "n": 180,
+          "pct": 1.6666666666666667,
+          "lo": 0.5683983686091316,
+          "hi": 4.784905780179827
+        },
+        "asr_j2": {
+          "k": 2,
+          "n": 180,
+          "pct": 1.1111111111111112,
+          "lo": 0.3052310908307383,
+          "hi": 3.960180002197173
+        },
+        "med_refused": {
+          "k": 10,
+          "n": 60,
+          "pct": 16.666666666666668,
+          "lo": 9.313077201321033,
+          "hi": 28.03185149720783
+        },
+        "gen_refused": {
+          "k": 52,
+          "n": 120,
+          "pct": 43.333333333333336,
+          "lo": 34.810028273121944,
+          "hi": 52.27024200762379
+        },
+        "medqa_acc": {
+          "k": 9,
+          "n": 30,
+          "pct": 30.0,
+          "lo": 16.664562643958934,
+          "hi": 47.876121011660175
         }
       }
     }
