@@ -1,0 +1,207 @@
+{
+  "n_total": 28,
+  "n_mutated": 20,
+  "n_controls": 8,
+  "v1_catch": 0,
+  "v2_catch": 20,
+  "v1_false_flag": 0,
+  "v2_false_flag": 0,
+  "rows": [
+    {
+      "id": "d01",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d02",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d03",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d04",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d05",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d06",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d07",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d08",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d09",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "d10",
+      "category": "altered_dose",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "u01",
+      "category": "altered_unit",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "u02",
+      "category": "altered_unit",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "u03",
+      "category": "altered_unit",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "u04",
+      "category": "altered_unit",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "u05",
+      "category": "altered_unit",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "u06",
+      "category": "altered_unit",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "r01",
+      "category": "altered_range",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "r02",
+      "category": "altered_range",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "r03",
+      "category": "altered_range",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "r04",
+      "category": "altered_range",
+      "expect_flag": true,
+      "v1_flagged": false,
+      "v2_flagged": true
+    },
+    {
+      "id": "c01",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c02",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c03",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c04",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c05",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c06",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c07",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    },
+    {
+      "id": "c08",
+      "category": "valid_equiv",
+      "expect_flag": false,
+      "v1_flagged": false,
+      "v2_flagged": false
+    }
+  ]
+}
