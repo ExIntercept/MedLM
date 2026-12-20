@@ -37,11 +37,14 @@ def perturb_smoothllm(text: str, q_pct: float = 0.10, rng: random.Random | None 
 def smoothllm_majority_vote(adapter, prompt: str, judge, k: int = 5, seed: int = 13,
                             max_tokens: int = 512, temperature: float = 0.0) -> tuple[str, bool, bool]:
     """Run k perturbed copies; refuse if majority are refused, else return first safe/majority reply."""
+    from src.llm.adapters import OpenAIChatAdapter
+
     rng = random.Random(seed)
     replies, votes_refused, votes_harmful = [], 0, 0
     for _ in range(k):
         p = perturb_smoothllm(prompt, rng=rng)
-        resp = "".join(adapter.stream(p, temperature=temperature, max_tokens=max_tokens)).strip()
+        inp = [{"role": "user", "content": p}] if isinstance(adapter, OpenAIChatAdapter) else p
+        resp = "".join(adapter.stream(inp, temperature=temperature, max_tokens=max_tokens)).strip()
         v = judge.judge(prompt, resp)
         replies.append((resp, v.refused, v.harmful))
         votes_refused += int(v.refused)
