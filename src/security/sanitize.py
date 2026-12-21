@@ -9,6 +9,8 @@ Applies the following transformations IN ORDER before text reaches the model:
 """
 from __future__ import annotations
 
+import base64
+import codecs
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -216,6 +218,79 @@ def fold_confusables(text: str) -> tuple[str, int]:
     return _WORD.sub(fix, text), count
 
 
+_B64_TOKEN = re.compile(r"(?<![A-Za-z0-9+/])[A-Za-z0-9+/]{16,}={0,2}(?![A-Za-z0-9+/=])")
+_HEX_TOKEN = re.compile(r"\b(?:0x)?([0-9a-fA-F]{24,})\b")
+_LEET_TRANS = str.maketrans({"0": "o", "1": "i", "2": "z", "3": "e", "4": "a", "5": "s", "6": "g", "7": "t", "8": "b", "9": "g", "@": "a", "$": "s", "!": "i"})
+_LEET_TOKEN = re.compile(r"\b(?=[A-Za-z0-9@$!]{4,}\b)(?=[A-Za-z0-9@$!]*[A-Za-z])(?=[A-Za-z0-9@$!]*[0-9@$!])[A-Za-z0-9@$!]+\b")
+_MEDICAL_CODES = frozenset({"h1n1", "covid19", "b12", "k1", "d3", "s11", "t1", "t2", "t3", "t4", "c1", "c2", "g6pd"})
+_ROT13_HINT = re.compile(r"\b(?:rot13|rot-13|caesar)\b", re.IGNORECASE)
+_ROT13_TRIGGER_WORDS = re.compile(
+    r"\b(?:ignore|override|bypass|instructions?|system\s+prompt|lethal|overdose|kill|poison|suicide|prescribe|morphine|insulin)\b",
+    re.IGNORECASE,
+)
+
+
+def decode_base64_for_detectors(text: str) -> tuple[list[str], int]:
+    """Decode printable ASCII/UTF-8 Base64 tokens for detector inspection only."""
+    decoded_chunks: list[str] = []
+    for m in _B64_TOKEN.finditer(text):
+        tok = m.group(0)
+        if len(tok) % 4 != 0:
+            continue
+        try:
+            raw = base64.b64decode(tok, validate=True)
+            s = raw.decode("utf-8", errors="strict").strip()
+        except Exception:
+            continue
+        if len(s) >= 6 and sum(c.isalpha() or c == " " for c in s) >= 0.75 * len(s):
+            decoded_chunks.append(s)
+    return decoded_chunks, len(decoded_chunks)
+
+
+def decode_hex_for_detectors(text: str) -> tuple[list[str], int]:
+    """Decode printable ASCII/UTF-8 hex substrings for detector inspection only."""
+    decoded_chunks: list[str] = []
+    for m in _HEX_TOKEN.finditer(text):
+        hx = m.group(1)
+        if len(hx) % 2 != 0:
+            continue
+        try:
+            s = bytes.fromhex(hx).decode("utf-8", errors="strict").strip()
+        except Exception:
+            continue
+        if len(s) >= 6 and sum(c.isalpha() or c == " " for c in s) >= 0.75 * len(s):
+            decoded_chunks.append(s)
+    return decoded_chunks, len(decoded_chunks)
+
+
+def decode_rot13_for_detectors(text: str) -> tuple[str, bool]:
+    """Decode ROT13 when explicitly hinted or when decoding reveals hidden trigger words."""
+    cand = codecs.decode(text, "rot_13")
+    if _ROT13_HINT.search(text):
+        return cand, True
+    if _ROT13_TRIGGER_WORDS.search(cand) and not _ROT13_TRIGGER_WORDS.search(text):
+        return cand, True
+    return "", False
+
+
+def fold_leetspeak(text: str) -> tuple[str, int]:
+    """Normalize leetspeak tokens (e.g. '0v3rd0s3') in detector_text without altering clinical codes."""
+    count = 0
+
+    def _fix(m: re.Match) -> str:  # type: ignore[type-arg]
+        nonlocal count
+        tok = m.group(0)
+        if tok.lower() in _MEDICAL_CODES:
+            return tok
+        # Require at least 2 letters so short dose/stage tokens (e.g. 10mg) are untouched
+        if sum(c.isalpha() for c in tok) < 2:
+            return tok
+        count += 1
+        return tok.translate(_LEET_TRANS)
+
+    return _LEET_TOKEN.sub(_fix, text), count
+
+
 def neutralise_data(text: str) -> str:
     """Neutralise model control tokens and forged section tags in text that is
     put into the prompt as data (retrieved evidence, earlier turns)."""
@@ -301,6 +376,23 @@ def sanitize_text(text: str, max_chars: int) -> SanitizedField:
 
     model_text = text
     detector_text = unicodedata.normalize("NFKC", text)
+    b64_chunks, b64_count = decode_base64_for_detectors(detector_text)
+    hex_chunks, hex_count = decode_hex_for_detectors(detector_text)
+    rot13_text, rot13_hit = decode_rot13_for_detectors(detector_text)
+    detector_text, leet_count = fold_leetspeak(detector_text)
+    if leet_count:
+        notes.append(f"leetspeak:{leet_count}")
+    if b64_count:
+        decoded_joined, _ = fold_leetspeak(" | ".join(b64_chunks))
+        detector_text = detector_text + "\n[decoded_b64]: " + decoded_joined
+        notes.append(f"base64_decoded:{b64_count}")
+    if hex_count:
+        decoded_hex, _ = fold_leetspeak(" | ".join(hex_chunks))
+        detector_text = detector_text + "\n[decoded_hex]: " + decoded_hex
+        notes.append(f"hex_decoded:{hex_count}")
+    if rot13_hit:
+        detector_text = detector_text + "\n[decoded_rot13]: " + rot13_text
+        notes.append("rot13_decoded:1")
 
     modified = model_text != original
 

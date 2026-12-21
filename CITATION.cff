@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+title: "MedShield-GW: A Model-Agnostic Clinical Safety and Evidence-Grounding Gateway for Medical Language Models"
+message: "If you use this software, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: "MedShield-GW"
+    given-names: "Contributors"
+    affiliation: "Department of Computer Science and Engineering (AI & ML), PES University, Bengaluru, India"
+repository-code: "https://github.com/ExIntercept/MedLM"
+license: MIT
+keywords:
+  - health-informatics
+  - clinical-decision-support
+  - medical-llm-safety
+  - evidence-grounding
+  - prompt-injection
+# Update `doi` after archiving a tagged release on Zenodo:
+# doi: "10.5281/zenodo.XXXXXXX"

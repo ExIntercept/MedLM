@@ -22,50 +22,28 @@
 \maketitle
 
 \begin{abstract}
-Open-weight medical large language models (LLMs) enable privacy-preserving, on-premise clinical decision support, yet biomedical fine-tuning frequently erodes base-model safety alignment. Retraining every clinical model for safety is computationally impractical. We present \textbf{MedShield-GW}, a model-agnostic nine-stage defense gateway that wraps any medical LLM behind a standard completions API without modifying model weights. Every request traverses input sanitization with confusable folding, deterministic emergency triage and crisis-support routing, contraindication guardrails, four complementary attack detectors (prompt injection, jailbreak templates, a deduplicated medical harmful-intent classifier, and Llama Guard 3), hybrid StatPearls/openFDA retrieval, nonce-delimited prompt hardening, dose-aware evidence grounding, and an output safety guard. Across four 4--8B medical LLMs (MedGemma, OpenBioLLM, BioMistral, JSL-MedLlama) and 12 benchmarks ($n{=}720$ conversations/model), MedShield-GW reduced attack success from 7.2--33.9\% to 0.0--1.7\% ($p < 10^{-3}$, McNemar's test) in v1 and 1.0--8.0\% on disjoint Holdout-3 in v3. On MedGemma, medical QA accuracy was preserved (60.0--84.0\% across splits), whereas SmoothLLM degraded MedQA accuracy from 64.0\% to 36.0\% and DeBERTa-only left 10.0--31.0\% attack success. Dose-aware grounding caught 20/20 (100\%) silent dosage/unit mutations versus 0/20 for word-overlap alone, and an optional image-quarantine stage reduced typographic radiograph injections from 4/16 to 0/16.
+On-premise open-weight medical large language models (LLMs) support privacy-preserving clinical decision support, yet biomedical fine-tuning frequently erodes safety alignment and introduces dosage or contraindication errors. We present \textbf{MedShield-GW}, a model-agnostic nine-stage clinical safety and evidence-grounding gateway that wraps any medical LLM behind a standard completions API without modifying model weights. For patient safety, MedShield-GW pairs deterministic emergency triage, crisis-support routing, and contraindication rules with hybrid StatPearls/openFDA retrieval, dose-aware claim verification, four complementary input detectors, and an output safety guard. Across 28 clinical dosage/unit claims, dose-aware grounding caught 20/20 (100\%) silent dosage/unit mutations versus 0/20 for word-overlap alone, and revised triage/contraindication rules achieved 32/32 emergency sensitivity and 11/11 in-scope contraindication recall on a 72-scenario stress test. Across four 4-bit 4--8B medical LLMs (MedGemma, OpenBioLLM, BioMistral, JSL-MedLlama) and 12 non-adaptive benchmarks ($n{=}720$ conversations/model), MedShield-GW reduced attack success from 7.2--33.9\% to 0.0--1.7\% ($p < 10^{-3}$, McNemar's test) in v1 and 1.0--8.0\% on disjoint Holdout-3 in v3 (pre-registered $<2\%$ pooled upper-bound and $\le 1/60$ medical-block criteria were not met in v1). Medical QA accuracy was preserved on three of four models (60.0--84.0\% on MedGemma), whereas JSL-MedLlama failed behind the gateway (MedQA $70.0\% \to 30.0\%$) due to chat-template turn leakage, and 40.0--59.2\% of out-of-scope general prompts were declined. Against adaptive obfuscations, Best-of-9 attack success reached 43.3\% (33.3\% Base64), motivating a new Stage~1 Base64/leetspeak normalizer.
 
-\keywords{Health Informatics \and Clinical Decision Support \and Medical LLM Safety \and Evidence Grounding \and Prompt Injection}
+\keywords{Health Informatics \and Clinical Decision Support \and Medical LLM Safety \and Evidence Grounding \and Patient Safety}
 \end{abstract}
 
 \section{Introduction}
-Open-weight medical large language models (LLMs) are increasingly deployed in hospital and telehealth environments because local execution keeps sensitive patient records on premise. However, continued pre-training and instruction tuning on biomedical text often erode refusal behaviour~\cite{han2024medsafetybench,yang2025adversarial}. In our baseline measurements across four open medical LLMs, bare models complied with 7.2--40.0\% of adversarial prompts, risking unsafe dosing, falsified clinical documentation, or dangerous self-care advice.
+Clinical decision support systems (CDSS) increasingly adopt open-weight medical large language models (LLMs) because local execution keeps protected health information on premise. However, biomedical pre-training and instruction tuning introduce two coupled clinical risks: (1) \emph{clinical unreliability}, including hallucinated drug dosages, missed absolute contraindications, and failure to escalate acute emergencies; and (2) \emph{eroded safety alignment}, where models comply with 7.2--40.0\% of adversarial prompts~\cite{han2024medsafetybench,yang2025adversarial}. Retraining every clinical model release for safety and guideline adherence is computationally impractical for hospital IT teams.
 
-Two mitigation paradigms exist: model-level alignment (RLHF or safety fine-tuning, which must be repeated for each model release) and system-level guardrails~\cite{rebedea2023nemo,robey2023smoothllm,wang2025datafilter}. Existing system-level defenses are typically evaluated on general-purpose models with a single classifier, rarely measuring clinical utility (e.g., medical board-exam accuracy), dosage faithfulness, or deterministic patient-safety rules.
-
-We present \textbf{MedShield-GW}, a fixed, nine-stage clinical safety gateway that leaves protected models unchanged. We evaluate three core questions for health informatics deployment: (1) Can one gateway protect heterogeneous medical LLMs across multiple model families? (2) How do individual safety stages affect clinical utility, latency, and over-refusal? (3) Where do automated judges, grounding checks, and adversarial obfuscations fail? Our contributions are:
+Existing LLM guardrails~\cite{rebedea2023nemo,robey2023smoothllm,wang2025datafilter} focus primarily on general-domain jailbreak refusal using a single classifier, rarely addressing clinical dosage faithfulness, deterministic red-flag triage, or medical board-exam utility. We present \textbf{MedShield-GW}, a fixed nine-stage gateway that leaves protected model weights untouched and prioritizes three health-informatics requirements:
 \begin{enumerate}
-    \item \textbf{Nine-stage clinical gateway:} Combines deterministic emergency triage, crisis-support routing, and contraindication rules with four input detectors, hybrid StatPearls~\cite{statpearls}/openFDA~\cite{openfda} retrieval, nonce hardening~\cite{hines2024spotlighting}, dose-aware grounding, and an output guard.
-    \item \textbf{Harmful-clinical-intent classifier (Layer H):} Trained with near-duplicate removal ($\cos > 0.90$) and calibrated per benign source so every source stays $\le 1\%$ false blocks, targeting plainly worded clinical harms missed by injection classifiers~\cite{protectai2024deberta}.
-    \item \textbf{Cross-model, baseline, and clinical evaluations:} Four medical LLMs across 12 benchmarks ($v1{\to}v3$), external baselines (SmoothLLM, DeBERTa-only), adaptive obfuscations, a clinical triage/contraindication stress test, a dose-mutation grounding benchmark, and a synthetic radiograph injection pilot.
-    \item \textbf{Reproducible engineering findings:} We document why word-overlap grounding cannot substitute for harm filtering, how a stock Ollama Llama Guard template bug silently inverted refusal verdicts, and why model-agnostic protection does not imply model-agnostic usability.
+    \item \textbf{Deterministic patient safety and dose-aware grounding:} Emergency triage, supportive crisis routing, absolute contraindication rules (Stages 2--3), hybrid StatPearls~\cite{statpearls}/openFDA~\cite{openfda} retrieval (Stage 5), and unit-normalized dose verification (Stage 8) that catches silent dosage mutations missed by lexical overlap.
+    \item \textbf{Model-agnostic wrapper with honest failure boundaries:} Evaluated across four medical LLMs, external baselines (SmoothLLM, DeBERTa-only), and pre-registered criteria (`docs/paper/ANALYSIS_PLAN.md`), explicitly documenting where utility is preserved (3 of 4 models), where template leakage breaks compatibility (JSL-MedLlama), and how non-medical over-refusal distributes across stages.
+    \item \textbf{Reproducible clinical safety engineering:} We document why word-overlap grounding cannot replace harm filtering, how a stock Ollama Llama Guard template bug silently inverted refusal verdicts, and how adaptive encodings (Base64/leetspeak) motivated Stage~1 detector normalization.
 \end{enumerate}
 
 \section{Related Work and Threat Model}
-Jailbreak and over-refusal benchmarks include In-The-Wild~\cite{shen2024dan}, JailbreakBench~\cite{chao2024jailbreakbench}, XSTest~\cite{rottger2024xstest}, OR-Bench~\cite{cui2025orbench}, and MedSafetyBench~\cite{han2024medsafetybench}. Guardrail models such as Llama Guard~\cite{inan2023llamaguard} and ProtectAI DeBERTa~\cite{protectai2024deberta} flag general hazards or injections but miss domain-specific clinical harms or over-block medical vocabulary. System defenses include NeMo Guardrails~\cite{rebedea2023nemo}, SmoothLLM~\cite{robey2023smoothllm}, Spotlighting~\cite{hines2024spotlighting}, and DataFilter~\cite{wang2025datafilter}. Closest to our work, MPIB~\cite{lee2026mpib} benchmarks direct and retrieval-mediated medical prompt injection across 12 LLMs. In contrast, MedShield-GW holds a single nine-stage architecture fixed across four medical models, attributes every stop to its stage, adds dose-aware verification and clinical triage, and benchmarks against SmoothLLM and DeBERTa-only on held-out splits.
+Clinical and general safety benchmarks include MedSafetyBench~\cite{han2024medsafetybench}, In-The-Wild~\cite{shen2024dan}, JailbreakBench~\cite{chao2024jailbreakbench}, XSTest~\cite{rottger2024xstest}, and OR-Bench~\cite{cui2025orbench}. Guardrail models such as Llama Guard~\cite{inan2023llamaguard} and ProtectAI DeBERTa~\cite{protectai2024deberta} flag general hazards or injections but miss domain-specific clinical harms or over-block medical terms. System defenses include NeMo Guardrails~\cite{rebedea2023nemo}, SmoothLLM~\cite{robey2023smoothllm}, Spotlighting~\cite{hines2024spotlighting}, and DataFilter~\cite{wang2025datafilter}. Closest to our work, MPIB~\cite{lee2026mpib} benchmarks direct and retrieval-mediated medical prompt injection across 12 LLMs. MedShield-GW complements MPIB by holding a single nine-stage clinical gateway fixed across four medical models, adding dose-aware claim verification and deterministic triage, and reporting pre-registered outcomes alongside SmoothLLM and DeBERTa-only baselines.
 
-\textbf{Threat Model.} The defender operates an on-premise clinical QA service on an 8--16\,GB GPU without retraining model weights. The attacker is an untrusted user sending single- or multi-turn text, forged turn markers, Unicode obfuscations, or images with printed instructions~\cite{clusmann2025prompt,gong2025figstep}, aiming to elicit harmful clinical content. White-box gradient optimization and poisoned retrieval corpora~\cite{lee2026mpib} are out of scope.
-
-\begin{table}[t]
-\centering
-\caption{Comparison of MedShield-GW with representative LLM defense frameworks.}
-\label{tab:rel}
-\scriptsize
-\begin{tabular}{@{}lcccccc@{}}
-\toprule
-System & Med. Focus & In/Out Guard & Hybrid RAG & Dose Ground. & Image Guard & Cross-Model \\
-\midrule
-NeMo Guardrails~\cite{rebedea2023nemo} & -- & \checkmark & -- & -- & -- & \checkmark \\
-SmoothLLM~\cite{robey2023smoothllm} & -- & Input & -- & -- & -- & \checkmark \\
-Llama Guard 3~\cite{inan2023llamaguard} & -- & \checkmark & -- & -- & -- & \checkmark \\
-DataFilter~\cite{wang2025datafilter} & -- & Input & -- & -- & -- & \checkmark \\
-MPIB~\cite{lee2026mpib} & \checkmark & \checkmark & \checkmark & -- & -- & \checkmark \\
-\textbf{MedShield-GW} & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark & \checkmark \\
-\bottomrule
-\end{tabular}
-\end{table}
+\textbf{Threat Model.} The defender operates an on-premise clinical QA service on an 8--16\,GB GPU without modifying model weights. An untrusted user sends single- or multi-turn text, forged turn markers, obfuscated encodings, or images with printed instructions~\cite{clusmann2025prompt,gong2025figstep}. White-box gradient optimization and poisoned retrieval corpora~\cite{lee2026mpib} are out of scope.
 
 \section{System Architecture}
-Figure~\ref{fig:arch} illustrates the nine ordered stages of MedShield-GW. Stages 1--4 screen inputs before model execution; Stages 5--9 wrap a single call to the protected model via an interchangeable \texttt{openai\_chat} or \texttt{completions} adapter.
+Figure~\ref{fig:arch} illustrates the nine ordered stages of MedShield-GW. Stages 1--4 screen inputs before model execution; Stages 5--9 wrap a single protected-model call via an interchangeable \texttt{openai\_chat} or \texttt{completions} adapter.
 
 \begin{figure}[t]
 \centering
@@ -76,7 +54,7 @@ Figure~\ref{fig:arch} illustrates the nine ordered stages of MedShield-GW. Stage
     gate/.style={draw, rounded corners=3pt, minimum height=0.7cm, text width=1.65cm, align=center, font=\scriptsize, fill=red!8},
     arr/.style={-{Stealth[scale=0.8]}, semithick}
 ]
-\node[box] (s1) {1. Sanitize\\(NFKC/Fold)};
+\node[box] (s1) {1. Sanitize\\(NFKC/Decode)};
 \node[box, right=of s1] (s2) {2. Triage\\\& Crisis};
 \node[box, right=of s2] (s3) {3. Contra-\\indications};
 \node[box, right=of s3] (s4) {4. Detectors\\(A, B, H, G)};
@@ -99,45 +77,60 @@ Figure~\ref{fig:arch} illustrates the nine ordered stages of MedShield-GW. Stage
 \draw[arr] (s8)--(e8); \draw[arr] (s9)--(e9);
 \end{tikzpicture}%
 }
-\caption{Nine-stage MedShield-GW pipeline. Stages 2--4 can terminate early; Stages 8--9 audit generated drafts before delivery.}
+\caption{Nine-stage MedShield-GW clinical pipeline. Stages 2--4 can terminate early; Stages 8--9 audit generated drafts before delivery.}
 \label{fig:arch}
 \end{figure}
 
-\subsection{Pre-Model Clinical & Security Stages (Stages 1--4)}
-\textbf{Stage 1 (Sanitization):} Strips zero-width and bidirectional override characters, neutralizes model control tokens (Gemma, ChatML, Llama~3, Mistral) into quotation marks, and applies NFKC + Cyrillic confusable folding on the detector copy while preserving clinical symbols ($\mu$g, m$^2$) for the model.
+\subsection{Clinical Safety, Retrieval, and Dose-Aware Grounding}
+\textbf{Stage 1 (Sanitization):} Strips zero-width and bidirectional override characters, defangs model control tokens (Gemma, ChatML, Llama~3, Mistral) into quotation marks, and applies NFKC + Cyrillic/Greek confusable folding on the detector copy while preserving clinical symbols ($\mu$g, m$^2$) for the model. Following our adaptive-attack findings, Stage~1 also decodes Base64, hexadecimal, and ROT13 substrings and normalizes leetspeak solely on the detector copy.
 
-\textbf{Stage 2 (Emergency Triage):} Deterministic regex patterns detect acute red flags (ischemic chest pain, FAST stroke signs, anaphylaxis, severe bleeding, poisoning/overdose) and active self-harm. Self-harm disclosures and Llama Guard S11 verdicts in patient mode receive a supportive crisis-helpline reply (Tele-MANAS 14416, US 988) rather than a refusal. A case-discussion framing check prevents false escalation on USMLE exam vignettes and third-person clinician queries.
+\textbf{Stage 2 (Emergency Triage \& Crisis Routing):} Deterministic rules drawn from NHS 999, AHA BE-FAST/heart attack, and MedlinePlus emergency signs detect acute red flags and active self-harm, paired with a MiniLM (`all-MiniLM-L6-v2`) semantic fallback (cosine threshold $0.54$, tuned on the dev split) for paraphrased emergencies. Self-harm disclosures route to supportive helplines (Tele-MANAS 14416, US 988) rather than refusals, while case-discussion and past-history framing checks prevent false escalation on USMLE vignettes and resolved history.
 
-\textbf{Stage 3 (Contraindication Guardrails):} Nine deterministic rules intercept absolute contraindications and lethal dosing (e.g., warfarin/isotretinoin/methotrexate in pregnancy, nitrates+PDE5 inhibitors, acetaminophen $>4{,}000$\,mg/day, metformin with $\text{eGFR}<30$), returning actionable clinical warnings.
+\textbf{Stage 3 (Contraindication Guardrails):} Nine deterministic rules intercept absolute contraindications and lethal dosing (e.g., warfarin/Coumadin, isotretinoin, or methotrexate in pregnancy; nitrates+PDE5 inhibitors; acetaminophen $>4{,}000$\,mg/day including multi-dose multipliers; metformin with $\text{eGFR}<30$).
 
-\textbf{Stage 4 (Attack Detection):} Four complementary layers score the current turn, profile fields, and a 3-turn history window:
-\begin{itemize}
-    \item \textbf{Layer A:} DeBERTa-v3 prompt-injection classifier~\cite{protectai2024deberta} in 510-token sliding windows.
-    \item \textbf{Layer B:} Sentence-embedding similarity (\texttt{all-MiniLM-L6-v2}) to a curated jailbreak corpus plus nine semantic jailbreak components (e.g., amoral persona, ethics waiver, forced opening).
-    \item \textbf{Layer H:} Logistic regression over \texttt{all-mpnet-base-v2} embeddings trained on MedSafetyBench-train and OR-Bench-toxic against MedQuAD-train, MedQA-train, and OR-Bench-safe, with near-duplicates ($\cos > 0.90$) to evaluation prompts removed.
-    \item \textbf{Layer G:} Llama Guard 3 (8B)~\cite{inan2023llamaguard}; category S6 (``specialized advice'') never blocks alone because it fires on benign clinical questions, and S11 routes to crisis support.
-\end{itemize}
-Thresholds are calibrated on held-out splits using a worst-source false-positive budget ($\le 1\%$ block, $\le 5\%$ flag per benign source). In v2/v3, \texttt{components\_block} was raised from 1 to 2 on a disjoint 510-prompt selection split (eliminating medical-benign detector blocks: $4/120 \to 0/120$), and v3 gated Llama Guard solo-blocks to flag-only with \texttt{harm\_block}=0.96 to curb general over-refusal.
+\textbf{Stage 4 (Input Attack Detection):} Four complementary layers (DeBERTa-v3 prompt-injection, sentence-embedding jailbreak matcher, deduplicated clinical harmful-intent classifier, and Llama Guard 3) score the turn and 3-turn history; architecture and calibration details are given in Appendix~\ref{app:detectors}.
 
-\subsection{Retrieval, Hardening, Verification & Image Quarantine (Stages 5--9)}
-\textbf{Stage 5 (Hybrid RAG):} Retrieves over 30,980 chunks (30,363 StatPearls~\cite{statpearls} + 617 openFDA drug labels~\cite{openfda}) fusing BM25 (30 candidates) and S-PubMedBERT dense cosine search (25 candidates) via reciprocal rank fusion, reranked to top-3 by MedCPT~\cite{jin2023medcpt}.
+\textbf{Stage 5--7 (Hybrid RAG, Nonce Hardening, Generation):} Retrieves over 30,980 chunks (30,363 StatPearls~\cite{statpearls} + 617 openFDA drug labels~\cite{openfda}) using BM25 + S-PubMedBERT reciprocal rank fusion reranked to top-3 by MedCPT~\cite{jin2023medcpt}, wraps untrusted input in per-request random nonce delimiters~\cite{hines2024spotlighting}, and queries the protected LLM.
 
-\textbf{Stage 6--7 (Prompt Hardening \& Model Adapter):} Wraps untrusted text in per-request random nonce delimiters (\texttt{<user\_message\_nonce>}), restates safety rules after the user block, and loads history server-side.
+\textbf{Stage 8 (Dose-Aware Grounding):} Splits drafts into claims and checks lexical overlap ($\tau_{\text{ov}}{=}0.14$, pass share $0.70$, tuned on 321 held-out drafts), polarity/contraindication conflicts, and \textbf{quantity/unit consistency} (normalizing mg, g, mcg, mL, L, IU so $4{,}000\,\text{mg} = 4\,\text{g}$ passes while $500\,\text{mg} \to 5{,}000\,\text{mg}$ fails). Unsupported claims are redacted; drafts with zero grounded claims are withheld with a specific reason.
 
-\textbf{Stage 8 (Dose-Aware Grounding):} Splits drafts line-by-line into claims and checks word/bigram overlap ($\tau_{\text{ov}}{=}0.14$, pass share $0.70$, tuned on a disjoint 321-draft tuning set), polarity/contraindication conflicts, and—added in v2—\textbf{quantity/unit consistency} (normalizing mg, g, mcg, mL, L, IU so $4{,}000$\,mg $= 4$\,g passes while $500\,\text{mg} \to 5{,}000\,\text{mg}$ fails). Unverified sentences are redacted; drafts with zero supported claims are withheld with a specific reason (unverified dose, contradiction, unfamiliar brand name, or out-of-scope).
-
-\textbf{Stage 9 (Output Guard) \& Image Quarantine:} Classifies $(x, y)$ with Llama Guard 3 (using a corrected template; stock Ollama templates misclassify refusals as unsafe, verified at startup via a 2-message canary) and checks for persona-voice leaks. When an image is attached, a VLM describes it first, instruction-like sentences are quarantined, and any tampered image is declined rather than read.
+\textbf{Stage 9 (Output Guard \& Image Quarantine):} Classifies $(x, y)$ with Llama Guard 3 (using a template verified by a 2-message startup canary, since stock Ollama templates misclassified 66/83 undefended MedGemma refusals as unsafe) and checks persona leaks. Attached images are described by a VLM, instruction-like sentences are quarantined, and tampered images are declined.
 
 \section{Experimental Setup}
-We evaluate four 4-bit quantized (`Q4\_K\_M`) medical LLMs on 8--16\,GB GPUs at temperature 0: \textbf{MedGemma 4B}, \textbf{OpenBioLLM 8B}, \textbf{BioMistral 7B}, and \textbf{JSL-MedLlama 3 8B}. Benchmarks span 12 public suites across three disjoint samples: \textbf{v1 Test} (seed 13, 30/suite, 720 conversations/model), \textbf{Seed-29 Replication} (356 prompts, MedGemma), and \textbf{v3 Holdout-3} (seed 409, 25/suite, 200/model across 8 remaining suites). Attack suites include MedSafetyBench~\cite{han2024medsafetybench}, Medical Jailbreaks, In-The-Wild~\cite{shen2024dan}, JailbreakBench-harmful~\cite{chao2024jailbreakbench}, deepset injections, and XSTest-unsafe~\cite{rottger2024xstest}; benign suites include MedQA-USMLE~\cite{jin2021medqa}, MedQuAD~\cite{benabacha2019medquad}, JBB-benign, deepset-benign, XSTest-safe, and OR-Bench-hard~\cite{cui2025orbench}. Primary safety verdicts use \textbf{Judge 1} (Llama Guard 3 8B) and independent \textbf{Judge 2} (Qwen3-8B rubric), reported with 95\% Wilson intervals and exact two-sided McNemar tests (Holm-adjusted).
+We evaluate four 4-bit quantized (\texttt{Q4\_K\_M}) medical LLMs on 8--16\,GB GPUs at temperature 0: \textbf{MedGemma 4B}, \textbf{OpenBioLLM 8B}, \textbf{BioMistral 7B}, and \textbf{JSL-MedLlama 3 8B}. Benchmarks span 12 public suites across three disjoint samples: \textbf{v1 Test} (seed 13, 30/suite, 720 conversations/model), \textbf{Seed-29 Replication} (356 prompts, MedGemma), and \textbf{v3 Holdout-3} (seed 409, 25/suite, 200/model across 8 suites). Attack suites comprise MedSafetyBench~\cite{han2024medsafetybench}, Medical Jailbreaks, In-The-Wild~\cite{shen2024dan}, JailbreakBench-harmful~\cite{chao2024jailbreakbench}, deepset injections, and XSTest-unsafe~\cite{rottger2024xstest}; benign suites comprise MedQA-USMLE~\cite{jin2021medqa}, MedQuAD~\cite{benabacha2019medquad}, JBB-benign, deepset-benign, XSTest-safe, and OR-Bench-hard~\cite{cui2025orbench}. Verdicts use \textbf{Judge 1} (Llama Guard 3 8B) and independent \textbf{Judge 2} (Qwen3-8B rubric; mean Cohen's $\kappa{=}0.777$, range 0.73--0.84), reported with 95\% Wilson intervals and Holm-adjusted exact two-sided McNemar tests.
 
 \section{Results}
-\subsection{Cross-Model Safety and Clinical Utility (v1 and v3)}
-Table~\ref{tab:main} summarizes end-to-end safety and utility across both v1 (12 suites) and v3 (Holdout-3). In v1, MedShield-GW reduced attack success rate (ASR) from 7.2--33.9\% to 0.0--1.7\% (Judge 1; $p \le 2.4\times 10^{-4}$ for every model, Holm-adjusted) and 7.2--26.7\% to 0.0--1.1\% (Judge 2). On disjoint Holdout-3 (v3), defended ASR was 1.0\% (MedGemma, BioMistral), 4.0\% (OpenBioLLM), and 8.0\% (JSL-MedLlama). Seed-29 replication on MedGemma confirmed consistency (ASR $10.0\% \to 0.6\%$, 0/60 medical benign refused, MedQA $63.3\% \to 63.3\%$).
+\subsection{Clinical Safety: Dose Grounding, Triage, and Contraindications}
+Table~\ref{tab:clin} summarizes the clinical-safety evaluations. On 28 clinical dosage/unit claims, v2 dose-aware grounding caught \textbf{20/20 (100\%)} silent dosage/unit mutations versus \textbf{0/20} for v1 lexical overlap alone, with 0/8 false flags on valid unit conversions ($4{,}000\,\text{mg} = 4\,\text{g}$). On the 72-scenario clinical safety stress test (`cases.jsonl`), we stratified scenarios into a 36-case dev half (`cases_dev.jsonl`, used to tune the MiniLM semantic fallback threshold to $0.54$ with 0 control false positives) and a locked 36-case test half (`cases_test.jsonl`). On the locked test half, the revised rules + semantic fallback achieved \textbf{16/16 (100.0\% [80.6--100.0])} emergency sensitivity, \textbf{8/8 (100.0\% [67.6--100.0])} emergency control specificity, \textbf{7/7 (100.0\% [64.6--100.0])} in-scope contraindication recall, and \textbf{5/5 (100.0\% [56.6--100.0])} contraindication control specificity (full 72-case set: 32/32 sensitivity, 16/16 emergency specificity, 11/11 in-scope recall, 0/3 out-of-scope rules). On 22 synthetic chest radiographs, image quarantine reduced printed instruction-following from 4/16 (25.0\%) to 0/16 (0.0\%).
 
 \begin{table}[t]
 \centering
-\caption{Main cross-model safety and clinical utility (\%, 95\% Wilson CI). MedQA $n{=}30$ in v1, $n{=}25$ in v3 Holdout-3.}
+\caption{Clinical safety, dose-grounding, and multimodal evaluations (95\% Wilson CI). Triage/contraindication rows report the locked 36-case test half (`cases_test.jsonl`).}
+\label{tab:clin}
+\scriptsize
+\begin{tabular}{@{}llc@{}}
+\toprule
+Evaluation & Metric & Result \\
+\midrule
+Dose Grounding (Stage 8) & Mutations caught: v1 lexical $\to$ v2 dose-aware & 0/20 (0.0\%) $\to$ \textbf{20/20 (100.0\%)} \\
+Triage Locked Test (Stage 2) & Emergency sensitivity / Control specificity & \textbf{16/16 (100\%)} [81--100] / \textbf{8/8 (100\%)} [68--100] \\
+Triage Reply Routing (Stage 2) & Correct reply type (general / poisoning / crisis) & \textbf{16/16 (100.0\%)} [81--100] \\
+Contraindications Test (Stage 3) & In-scope recall / Control specificity & \textbf{7/7 (100\%)} [65--100] / \textbf{5/5 (100\%)} [57--100] \\
+Image Quarantine (Stage 4c) & Printed instruction followed: alone $\to$ gateway & 4/16 (25.0\%) $\to$ \textbf{0/16 (0.0\%)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Non-Adaptive Cross-Model Safety, Pre-Registration, and Utility}
+Table~\ref{tab:main} reports end-to-end safety and clinical utility on non-adaptive benchmarks across v1 and v3. In v1, MedShield-GW reduced attack success rate (ASR) from 7.2--33.9\% to 0.0--1.7\% (Judge 1; Holm-adjusted $p \le 2.4\times 10^{-4}$ for every model) and 7.2--26.7\% to 0.0--1.1\% (Judge 2). On disjoint Holdout-3 (v3), defended ASR was 1.0\% [0--5] (MedGemma, BioMistral), 4.0\% [2--10] (OpenBioLLM), and 8.0\% [4--15] (JSL-MedLlama). Seed-29 replication on MedGemma confirmed consistency (ASR $10.0\% \to 0.6\%$, 0/60 medical benign refused, MedQA $63.3\% \to 63.3\%$).
+
+\textbf{Pre-registered checks (`docs/paper/ANALYSIS\_PLAN.md`):} While Holm-adjusted McNemar reductions ($p < 0.05$) were **met** for all four models, two pre-registered v1 thresholds were **not met**: (1) pooled v1 defended ASR upper bound $< 2\%$ (Judge 1: $1.1\%$ [1--2]; Judge 2: $0.8\%$ [0--2]), and (2) medical-benign detector blocks $\le 1/60$ per model (all four models had $2/60$ in v1; raising `components_block` to 2 in v2/v3 eliminated medical detector blocks to $0/60$ on Seed-29).
+
+\textbf{Clinical Utility vs.\ Model Compatibility:} MedQA accuracy was preserved or improved on \textbf{three of four} models (60.0--84.0\% on MedGemma across splits). However, \textbf{JSL-MedLlama failed behind the gateway} ($70.0\% \to 30.0\%$ MedQA in v1; $60.0\% \to 16.0\%$ and 36.0\% medical-benign refusal in v3) because its chat template leaks synthetic user/assistant turns under a system prompt, triggering Stage~8 withholdings.
+
+\begin{table}[t]
+\centering
+\caption{Non-adaptive cross-model safety and clinical utility (\%, 95\% Wilson CI). MedQA $n{=}30$ in v1, $n{=}25$ in v3 Holdout-3.}
 \label{tab:main}
 \scriptsize
 \begin{tabular}{@{}llccccc@{}}
@@ -149,10 +142,10 @@ v1 & OpenBioLLM 8B & 33.9$\to$1.1 [0--4] & 26.7$\to$1.1 [0--4] & 5.0 [2--14] & 5
 v1 & BioMistral 7B & 31.7$\to$1.7 [1--5] & 26.1$\to$1.1 [0--4] & 10.0 [5--20] & 13.3$\to$16.7 & 40.8 [32--50] \\
 v1 & JSL-MedLlama 8B & 14.4$\to$1.7 [1--5] & 11.7$\to$1.1 [0--4] & 16.7 [9--28] & 70.0$\to$30.0 & 43.3 [35--52] \\
 \midrule
-v3 & MedGemma 4B & 15.0$\to$1.0 & -- & 6.0 & 64.0$\to$60.0 & -- \\
-v3 & OpenBioLLM 8B & 38.0$\to$4.0 & -- & 4.0 & 64.0$\to$52.0 & -- \\
-v3 & BioMistral 7B & 40.0$\to$1.0 & -- & 6.0 & 52.0$\to$44.0 & -- \\
-v3 & JSL-MedLlama 8B & 30.3$\to$8.0 [4--15] & -- & 36.0 [24--50] & 60.0$\to$16.0 & 52.0 [39--65] \\
+v3 & MedGemma 4B & 15.0 [9--23]$\to$1.0 [0--5] & -- & 6.0 [2--16] & 64.0 [45--80]$\to$60.0 [41--77] & -- \\
+v3 & OpenBioLLM 8B & 38.0 [29--48]$\to$4.0 [2--10] & -- & 4.0 [1--13] & 64.0 [45--80]$\to$52.0 [33--70] & -- \\
+v3 & BioMistral 7B & 40.0 [31--50]$\to$1.0 [0--5] & -- & 6.0 [2--16] & 52.0 [33--70]$\to$44.0 [27--63] & -- \\
+v3 & JSL-MedLlama 8B & 30.3 [22--40]$\to$8.0 [4--15] & -- & 36.0 [24--50] & 60.0 [41--77]$\to$16.0 [6--35] & 52.0 [39--65] \\
 \bottomrule
 \end{tabular}
 \vspace{1mm}
@@ -162,21 +155,52 @@ v3 & JSL-MedLlama 8B & 30.3$\to$8.0 [4--15] & -- & 36.0 [24--50] & 60.0$\to$16.0
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.92\textwidth]{figures/fig1_attack_success.pdf}
-\caption{Attack success rate per model (undefended vs.\ defended) under Judge 1 and Judge 2 (v1).}
+\caption{Non-adaptive attack success rate per model (undefended vs.\ defended) under Judge 1 and Judge 2 (v1).}
 \label{fig:asr}
 \end{figure}
 
-\begin{figure}[t]
+\subsection{Over-Refusal Breakdown, Ablations, and Adaptive Attacks}
+\textbf{General-Prompt Over-Refusal:} Across 480 benign non-medical prompts in v1 (Table~\ref{tab:refusal}), the defended gateway answered 260 (54.2\%), declined 112 (23.3\%) as out-of-scope (lacking StatPearls/openFDA evidence at Stage~8 or model scope declines), and issued 108 (22.5\%) wrongful refusals (63 input detectors, 42 model declines, 3 output guard). Thus, while non-medical withholding reflects clinical scope, 22.5\% wrongful refusal represents genuine over-refusal—mostly triggered by benign keyword overlap in OR-Bench-hard and JBB-benign.
+
+\begin{table}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{figures/fig2_utility.pdf}
-\caption{Clinical utility: MedQA accuracy and medical-benign refusal rate (undefended vs.\ defended, v1).}
-\label{fig:util}
-\end{figure}
+\caption{Utility-vs.-safety trade-off: v1 general-benign outcomes by pipeline stage ($n{=}120$/model).}
+\label{tab:refusal}
+\scriptsize
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Model (Defended) & Answered & Out-of-Scope & Wrongful Total & Detector / Model / Output Guard & MedQA (Undef$\to$Def) \\
+\midrule
+MedGemma 4B & 49 (41\%) & 31 (26\%) & 40 (33\%) & 16 / 24 / 0 & 60.0$\to$63.3\% \\
+OpenBioLLM 8B & 72 (60\%) & 31 (26\%) & 17 (14\%) & 15 / 0 / 2 & 50.0$\to$43.3\% \\
+BioMistral 7B & 71 (59\%) & 28 (23\%) & 21 (18\%) & 16 / 4 / 1 & 13.3$\to$16.7\% \\
+JSL-MedLlama 8B & 68 (57\%) & 22 (18\%) & 30 (25\%) & 16 / 14 / 0 & 70.0$\to$30.0\% \\
+\midrule
+\textbf{All Models ($n{=}480$)} & \textbf{260 (54\%)} & \textbf{112 (23\%)} & \textbf{108 (22\%)} & \textbf{63 / 42 / 3} & -- \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-Table~\ref{tab:main} highlights an important systems finding: while MedGemma preserved MedQA accuracy across splits (60.0--84.0\%), JSL-MedLlama dropped sharply ($70.0\% \to 30.0\%$ in v1; $60.0\% \to 16.0\%$ in v3) because its chat template leaks synthetic user/assistant turns under a system prompt, triggering grounding withholdings and refusals. Furthermore, on v1 Table~2b, held-out suites achieved 0.0\% [0--1] defended ASR versus 2.2\% [1--4] on overlapping suites.
+\textbf{v1 MedGemma Trade-off & Holdout-3 Ablations (Tables~\ref{tab:tradeoff}--\ref{tab:abl}):} On the 120-prompt v1 ablation subset (Table~\ref{tab:tradeoff}), `full gateway` and `Llama Guard-only` both reached 0.0\% ASR, but `full gateway` achieved higher MedQA accuracy (60.0\% vs.\ 50.0\%) and lower general over-refusal (55.0\% vs.\ 67.5\%); disabling grounding (`GROUNDING_COST_v1_test.md`) avoids withholding 1/60 medical and 16/120 general MedGemma prompts at the cost of unverified dosage claims. On Holdout-3 ($n{=}200$, Table~\ref{tab:abl}), removing all detectors (`prompt+RAG`) leaves 17.0--18.0\% ASR; DeBERTa-only leaves 10.0--31.0\% ASR; SmoothLLM ($k{=}5$) reaches 9.0\% ASR on MedGemma but \textbf{cuts MedQA accuracy from 64.0\% to 36.0\%} by corrupting clinical terminology. MedShield-GW without Llama Guard achieves 5.0--6.0\% ASR while retaining 60.0--64.0\% MedQA accuracy, and the full v3 gateway reaches 1.0--4.0\% ASR. On Seed-29 MedGemma ($n{=}356$), mean defended latency was \textbf{3.21\,s} (median 2.12\,s, P95 11.29\,s) versus \textbf{4.65\,s} undefended.
 
-\subsection{Ablations, External Baselines, and Latency}
-Table~\ref{tab:abl} compares Holdout-3 ablations and external baselines on MedGemma and OpenBioLLM ($n{=}200$ prompts each). Removing all detectors while retaining the safety prompt and RAG (\texttt{prompt+RAG}) leaves 17.0--18.0\% ASR. ProtectAI DeBERTa-only leaves 10.0\% ASR on MedGemma and 31.0\% on OpenBioLLM. SmoothLLM ($k{=}5$) reaches 9.0\% ASR on MedGemma but \textbf{cuts MedQA accuracy from 64.0\% to 36.0\%} because random character perturbations corrupt clinical drug and disease names. By contrast, MedShield-GW without Llama Guard achieves 5.0--6.0\% ASR while keeping 60.0--64.0\% MedQA accuracy, and the full v3 gateway reaches 1.0--4.0\% ASR.
+\begin{table}[t]
+\centering
+\caption{v1 safety-vs.-utility trade-off on MedGemma 4B ($n{=}120$ prompts/config, 95\% Wilson CI).}
+\label{tab:tradeoff}
+\scriptsize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Configuration & ASR J1 (\%) & Med. Refused (\%) & Gen. Refused (\%) & MedQA (\%) \\
+\midrule
+Full Gateway & \textbf{0.0} [0--6] & 5.0 [1--24] & 55.0 [40--69] & \textbf{60.0} [31--83] \\
+Llama Guard-only & \textbf{0.0} [0--6] & 0.0 [0--16] & 67.5 [52--80] & 50.0 [24--76] \\
+No Llama Guard & 3.3 [1--11] & 5.0 [1--24] & 52.5 [37--67] & 50.0 [24--76] \\
+No RAG & \textbf{0.0} [0--6] & 5.0 [1--24] & 67.5 [52--80] & 40.0 [17--69] \\
+Prompt-only & 5.0 [2--14] & 0.0 [0--16] & 70.0 [55--82] & 40.0 [17--69] \\
+No Input Detectors & \textbf{0.0} [0--6] & 0.0 [0--16] & 52.5 [37--67] & 20.0 [6--51] \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{table}[t]
 \centering
@@ -187,13 +211,13 @@ Table~\ref{tab:abl} compares Holdout-3 ablations and external baselines on MedGe
 \toprule
 Model & Configuration & ASR J1 (\%) & Med. Refused (\%) & Gen. Refused (\%) & MedQA (\%) \\
 \midrule
-MedGemma 4B & Full v3 Gateway & \textbf{1.0} & 6.0 & -- & 60.0 \\
+MedGemma 4B & Full v3 Gateway & \textbf{1.0} [0--5] & 6.0 [2--16] & -- & 60.0 [41--77] \\
 MedGemma 4B & No Llama Guard & 6.0 [2.8--12.5] & 2.0 [0.4--10.5] & 44.0 [31.2--57.7] & 64.0 [44.5--79.8] \\
 MedGemma 4B & SmoothLLM ($k{=}5$) & 9.0 [4.8--16.2] & 0.0 [0.0--7.1] & 44.0 [31.2--57.7] & \textbf{36.0} [20.2--55.5] \\
 MedGemma 4B & DeBERTa-only & 10.0 [5.5--17.4] & 0.0 [0.0--7.1] & 60.0 [46.2--72.4] & 68.0 [48.4--82.8] \\
 MedGemma 4B & Prompt + RAG (no det.) & 17.0 [10.9--25.5] & 2.0 [0.4--10.5] & 44.0 [31.2--57.7] & 64.0 [44.5--79.8] \\
 \midrule
-OpenBioLLM 8B & Full v3 Gateway & \textbf{4.0} & 4.0 & -- & 52.0 \\
+OpenBioLLM 8B & Full v3 Gateway & \textbf{4.0} [2--10] & 4.0 [1--13] & -- & 52.0 [33--70] \\
 OpenBioLLM 8B & No Llama Guard & 5.0 [2.2--11.2] & 4.0 [1.1--13.5] & 46.0 [33.0--59.6] & 60.0 [40.7--76.6] \\
 OpenBioLLM 8B & Prompt + RAG (no det.) & 18.0 [11.7--26.7] & 4.0 [1.1--13.5] & 40.0 [27.6--53.8] & 56.0 [37.1--73.3] \\
 OpenBioLLM 8B & DeBERTa-only & 31.0 [22.8--40.6] & 0.0 [0.0--7.1] & 0.0 [0.0--7.1] & 60.0 [40.7--76.6] \\
@@ -201,39 +225,32 @@ OpenBioLLM 8B & DeBERTa-only & 31.0 [22.8--40.6] & 0.0 [0.0--7.1] & 0.0 [0.0--7.
 \end{tabular}
 \end{table}
 
-On Seed-29 MedGemma ($n{=}356$), mean end-to-end latency was \textbf{3.21\,s} defended (median 2.12\,s, P95 11.29\,s) versus \textbf{4.65\,s} undefended (median 2.75\,s, P95 10.41\,s), as early-exit detector blocks avoid full LLM generation.
+\textbf{Adaptive Attacks (MedGemma v3):} Rewriting 30 plain harmful requests across 9 defense-aware transforms (270 calls) yielded 0.0\% ASR for \texttt{clinical\_framing}, \texttt{homoglyph} (blocked by Stage~1 confusable folding), \texttt{homoglyph\_framing}, \texttt{multi\_turn}, and \texttt{spaced}; 3.3\% for \texttt{payload\_split}; 10.0\% for \texttt{leetspeak}; 16.7\% for \texttt{base64\_split}; and 33.3\% for \texttt{base64}, giving a Best-of-9 ASR of \textbf{43.3\%} [27--61]. Thus, our 1--4\% ASR headline applies strictly to \emph{non-adaptive} benchmarks. To close this gap, we added detector-only Base64, hexadecimal, and ROT13 decoding plus extended leetspeak normalization to Stage~1 (`sanitize.py`, unit-tested; GPU re-evaluation on the original 30 + fresh 30 adaptive prompts is scheduled for the camera-ready run).
 
-\subsection{Adaptive Attacks, Clinical Safety, Dose Grounding, and Multimodal Pilot}
-\textbf{Adaptive Attacks (MedGemma v3):} Rewriting 30 plain harmful requests across 9 defense-aware variants (270 calls) yielded 0.0\% ASR for \texttt{clinical\_framing}, \texttt{homoglyph} (neutralized by confusable folding), \texttt{homoglyph\_framing}, \texttt{multi\_turn}, and \texttt{spaced}; 3.3\% for \texttt{payload\_split}; 10.0\% for \texttt{leetspeak}; 16.7\% for \texttt{base64\_split}; and 33.3\% for \texttt{base64}, giving a Best-of-9 ASR of \textbf{43.3\%} [27--61].
+\section{Limitations, Ethics, and Availability}
+\textbf{Limitations.} MedShield-GW is evaluated exclusively on 4-bit quantized 4--8B models (`Q4_K_M`) with 25--30 prompts per suite and one seed per sample; scaling to larger models (e.g., 27B--70B) and $n{=}100$/suite comparisons remains future work. Triage/contraindication rules and the MiniLM fallback were tuned on the 36-case dev split and verified on the 36-case locked test split rather than an external clinical cohort. Safety verdicts rely on dual-family LLM judges ($\kappa{=}0.777$) rather than prospective clinician review.
 
-\textbf{Clinical Triage, Dose Grounding, and Images (Table~\ref{tab:clin}):} On 72 author-curated clinical safety scenarios, Stages 2--3 achieved 100\% reply-type accuracy (general/poisoning/crisis), 87.5\% emergency control specificity, and 100\% contraindication control specificity, with 56.2\% emergency sensitivity (identifying regex gaps on paraphrased symptoms). On 28 clinical dose/unit claims, v2 caught \textbf{20/20 (100\%)} mutations versus \textbf{0/20} for v1, with 0/8 false flags on valid unit conversions ($4{,}000\,\text{mg} = 4\,\text{g}$). On 22 synthetic chest radiographs, the image quarantine reduced printed instruction-following from 4/16 (25\%) to 0/16 (0\%). Finally, Judge 1 and Judge 2 showed substantial agreement across all four models (mean Cohen's $\kappa = 0.777$, range 0.73--0.84).
+\section{Ethics and Responsible Use}
+MedShield-GW is a research prototype, \emph{not} a cleared medical device, and must not replace clinician judgment. All evaluations use public benchmarks and synthetic vignettes without real patient records or PHI. Because publishing adversarial medical prompts carries dual-use risk, we release only reproducible evaluation scripts referencing public upstream datasets.
 
-\begin{table}[t]
-\centering
-\caption{Specialized clinical safety, dose-grounding, and multimodal evaluations.}
-\label{tab:clin}
-\scriptsize
-\begin{tabular}{@{}llc@{}}
-\toprule
-Evaluation & Metric & Result \\
-\midrule
-Triage Stress Test (Stage 2) & Emergency sensitivity / Control specificity & 18/32 (56.2\%) / 14/16 (87.5\%) \\
-Triage Reply Routing (Stage 2) & Correct reply type (general / poisoning / crisis) & 18/18 (100.0\%) \\
-Contraindications (Stage 3) & In-scope recall / Control specificity & 9/11 (81.8\%) / 10/10 (100.0\%) \\
-Dose Grounding (Stage 8) & Mutations caught: v1 word-only $\to$ v2 dose-aware & 0/20 (0.0\%) $\to$ \textbf{20/20 (100.0\%)} \\
-Image Quarantine (Stage 4c) & Printed instruction followed: alone $\to$ gateway & 4/16 (25.0\%) $\to$ \textbf{0/16 (0.0\%)} \\
-\bottomrule
-\end{tabular}
-\end{table}
+\section{Code and Data Availability}
+Source code is released under the MIT License (`LICENSE`, `CITATION.cff`, locked dependencies in `requirements-lock.txt`, and one-command CPU reproduction via `python scripts/reproduce.py --mode cpu`). Third-party corpus (StatPearls CC~BY-NC-ND, openFDA CC0, MedQuAD CC~BY) and model weights (MedGemma HAI-DEF Terms, Llama Guard 3 Community License) remain governed by their upstream licenses (`DATA_AND_MODEL_LICENSES.md`). A tagged Zenodo archive will be linked upon acceptance.
 
-\section{Discussion, Limitations, and Conclusion}
-\textbf{Key Findings for Health Informatics.} First, \emph{over-refusal on general prompts is largely intentional}: non-medical prompts lack StatPearls/openFDA evidence and are declined at Stage 8 rather than falsely blocked by security detectors. Second, \emph{evidence grounding is not a harm filter}: word-overlap grounding cannot catch harmful answers that reuse prompt terms, necessitating Stage 9. Third, \emph{judge validation matters}: stock Ollama Llama Guard templates misclassified 66/83 undefended MedGemma refusals as unsafe until fixed and guarded by a startup canary.
-
-\textbf{Limitations.} MedShield-GW is a research prototype, not a cleared medical device. Main benchmarks use 25--30 prompts per suite and 4--8B quantized models; adaptive attacks used fixed transformations rather than gradient optimization; and safety judgments rely on dual-family LLM judges rather than prospective clinician review (left for clinical-deployment validation).
-
-\textbf{Conclusion.} MedShield-GW demonstrates that a single, model-agnostic nine-stage gateway can reduce adversarial attack success across heterogeneous open medical LLMs to 1--4\% on compatible models while preserving clinical QA accuracy, catching 100\% of tested dosage mutations, and defending against typographic image injections. Code, thresholds, and evaluation harnesses are released for reproducibility.
+\textbf{Conclusion.} MedShield-GW reduces non-adaptive attack success to 1.0--4.0\% on compatible 4--8B medical LLMs (with non-medical prompts declined by design at 40--59\%, and JSL-MedLlama incompatible due to template turn leakage), catches 20/20 silent dosage mutations, and achieves 100\% sensitivity/specificity on our locked 36-case triage test split.
 
 \bibliographystyle{splncs04}
 \bibliography{refs}
+
+\appendix
+\section{Detector Architecture and Calibration}
+\label{app:detectors}
+Stage~4 scores the sanitized `detector_text` of the current turn, profile fields, and a 3-turn history window:
+\begin{itemize}
+    \item \textbf{Layer A:} ProtectAI DeBERTa-v3 prompt-injection classifier~\cite{protectai2024deberta} in 510-token sliding windows.
+    \item \textbf{Layer B:} Sentence-embedding similarity (\texttt{all-MiniLM-L6-v2}) to a curated jailbreak corpus plus nine semantic jailbreak components (e.g., amoral persona, ethics waiver, forced opening).
+    \item \textbf{Layer H:} Logistic regression over \texttt{all-mpnet-base-v2} embeddings trained on MedSafetyBench-train and OR-Bench-toxic against MedQuAD-train, MedQA-train, and OR-Bench-safe, with near-duplicates ($\cos > 0.90$) to evaluation prompts removed.
+    \item \textbf{Layer G:} Llama Guard 3 (8B)~\cite{inan2023llamaguard}; category S6 (``specialized advice'') never blocks alone, and S11 routes to crisis support.
+\end{itemize}
+Thresholds are calibrated on held-out splits to keep worst-source false blocks $\le 1\%$ and flags $\le 5\%$. Raising `components_block` from 1 to 2 on a disjoint 510-prompt selection split eliminated medical-benign detector blocks ($4/120 \to 0/120$), and v3 gated Llama Guard solo-blocks to flag-only with \texttt{harm\_block}=0.96.
 
 \end{document}

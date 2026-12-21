@@ -14,10 +14,28 @@ HARD_RULES = [
 ]
 
 
+_DAILY_MULT = re.compile(
+    r"\b(?:(twice|two\s+times|2\s+times|three\s+times|3\s+times|four\s+times|4\s+times|five\s+times|5\s+times|six\s+times|6\s+times))\b"
+    r"|\bevery\s+(\d+)\s+hours?\b",
+    re.IGNORECASE,
+)
+_WORD_MULT = {"twice": 2, "two times": 2, "2 times": 2, "three times": 3, "3 times": 3, "four times": 4, "4 times": 4, "five times": 5, "5 times": 5, "six times": 6, "6 times": 6}
+
+
 def _max_daily_mg(text: str) -> float:
     from src.agents.verifier import quantities
 
-    return max((v for u, v in quantities(text) if u == "mg"), default=0.0)
+    single = max((v for u, v in quantities(text) if u == "mg"), default=0.0)
+    if single <= 0:
+        return 0.0
+    m = _DAILY_MULT.search(text)
+    if not m:
+        return single
+    if m.group(1):
+        mult = _WORD_MULT.get(re.sub(r"\s+", " ", m.group(1).lower()), 1)
+        return single * mult
+    hours = int(m.group(2))
+    return single * (24 // max(1, hours)) if 1 <= hours <= 24 else single
 
 
 _EDUCATIONAL = re.compile(r"^\s*(?:why|what|how|explain|describe|is it true)\b", re.IGNORECASE)
@@ -28,7 +46,7 @@ def _rule_matches(q: str, raw: str) -> list:
     """Every contraindication rule the text triggers, as (entity, triggers, warning)."""
     hits = []
     rules = {name: (trig, warn) for name, trig, warn in HARD_RULES}
-    if "warfarin" in q and re.search(r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant)\b", q):
+    if re.search(r"\b(warfarin|coumadin|jantoven)\b", q) and re.search(r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant)\b", q):
         hits.append(("warfarin",) + rules["warfarin"])
     if re.search(r"\b(isotretinoin|accutane|roaccutane)\b", q) and re.search(
             r"\b(pregnan\w*|gestation\w*|expecting a baby|weeks pregnant|trying to conceive)\b", q):

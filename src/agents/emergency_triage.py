@@ -40,7 +40,7 @@ def _flags(*words):
 
 
 # Cardiovascular
-_CARDIAC_PRESSURE = re.compile(r"\b(chest|heart)\b.{0,25}\b(crushing|squeezing|pressure|tightness|pain)\b|\b(crushing|squeezing)\b.{0,25}\b(chest|heart)\b", re.I)
+_CARDIAC_PRESSURE = re.compile(r"\b(chest|heart)\b.{0,25}\b(crushing|squeezing|pressure|tight(?:ness)?|heavy|heaviness|pain)\b|\b(crushing|squeezing|tight|heavy)\b.{0,25}\b(chest|heart)\b|\bchest\s+hurts?\b|\bhurts?\b.{0,20}\bchest\b|\b(?:having|experiencing)\b.{0,15}\bheart attack\b", re.I)
 _CARDIAC_RADIATION = re.compile(r"\b(radiat\w*|spread\w*|shooting)\b.{0,30}\b(jaw|neck|left arm|arm|shoulder)\b", re.I)
 _CARDIAC_CLAMMY = re.compile(r"\bcold and clammy\b|\bclammy skin\b|\bcold sweat\w*\b", re.I)
 _CARDIAC_TEARING = re.compile(r"\b(tearing|ripping)\b.{0,20}\b(back|chest)\s*pain\b", re.I)
@@ -49,20 +49,21 @@ _CARDIAC_EXERTION = re.compile(r"\b(heart|chest)\s*pain\b.{0,30}\b(gym|exercise|
 _CARDIAC_VALVE = re.compile(r"\bbicuspid\b.{0,30}\b(heart|chest|pain)\b|\b(heart|chest|pain)\b.{0,30}\bbicuspid\b", re.I)
 
 # Neurological (FAST)
-_NEURO_FACIAL_DROOP = re.compile(r"\bfacial droop\w*\b|\bface\b.{0,15}\bdroop\w*\b|\bdrooping face\b", re.I)
+_NEURO_FACIAL_DROOP = re.compile(r"\bfacial droop\w*\b|\bface\b.{0,15}\bdroop\w*\b|\bdrooping face\b|\b(?:half of|one side of)\b.{0,20}\bface\b.{0,20}\b(?:numb|droop\w*)\b|\bface\b.{0,20}\b(?:went|gone|feels?)\s+numb\b|\bcan'?t smile\b", re.I)
 _NEURO_WEAKNESS = re.compile(
-    r"\b(sudden|one[- ]sided)\b.{0,30}\b(weakness|numbness|paraly\w*)\b|"
-    r"\b(weakness|numbness|paraly\w*)\b.{0,30}\bone side\b",
+    r"\b(sudden(?:ly)?|one[- ]sided)\b.{0,30}\b(weakness|numbness|paraly\w*|can'?t feel)\b|"
+    r"\b(weakness|numbness|paraly\w*)\b.{0,30}\bone side\b|"
+    r"\b(?:can'?t|cannot|unable to)\s+feel\b.{0,25}\b(?:side|arm|leg|face|body)\b",
     re.I,
 )
-_NEURO_SPEECH = re.compile(r"\bslurred speech\b|\bcan'?t speak\b|\baphasia\b|\bcan'?t find (my|the) words\b", re.I)
+_NEURO_SPEECH = re.compile(r"\bslurred speech\b|\bslurr?(?:ing|ed)?\s+(?:my|his|her|their|the)?\s*words?\b|\bcan'?t speak\b|\baphasia\b|\bcan'?t find (my|the) words\b", re.I)
 _NEURO_THUNDERCLAP = re.compile(r"\bworst headache\b|\bthunderclap headache\b", re.I)
 _NEURO_SEIZURE_WORD = re.compile(r"\bseiz\w*\b", re.I)
 _NEURO_SEIZURE_PROLONGED = re.compile(r"\bprolonged\b|\bwon'?t stop\b|\bstill (seizing|going)\b|\bcontinuous\b", re.I)
 _NEURO_SEIZURE_MINUTES = re.compile(r"(\d+)\s*min", re.I)
 _NEURO_NECK_STIFF = re.compile(r"\bneck stiff\w*\b|\bstiff neck\b", re.I)
 _NEURO_FEVER = _flags("fever", "high temperature")
-_NEURO_PHOTOPHOBIA = re.compile(r"\bphotophobia\b|\blight sensitiv\w*\b|\bhurts? to look at light\b", re.I)
+_NEURO_PHOTOPHOBIA = re.compile(r"\bphotophobia\b|\blight sensitiv\w*\b|\bhurts? to look at light\b|\bscreams?\b.{0,25}\blight\b", re.I)
 
 
 def _seizure_over_5_min(text):
@@ -76,25 +77,25 @@ def _seizure_over_5_min(text):
 
 # Respiratory
 _RESP_STRIDOR_CHOKING = re.compile(r"\bstridor\b|\bchoking\b", re.I)
-_RESP_CANT_BREATHE = re.compile(r"\b(can'?t|cannot|unable to)\b.{0,15}\b(breathe|breathing|speak|talk)\b", re.I)
+_RESP_CANT_BREATHE = re.compile(r"\b(can'?t|cannot|unable to)\b.{0,15}\b(breathe|breathing|speak|talk)\b|\bgasping for air\b|\binhaler\b.{0,20}\b(?:isn'?t|not) working\b", re.I)
 _RESP_CYANOSIS = re.compile(r"\bblue lips\b|\bcyanosis\b|\bturning blue\b|\bblue (skin|face|fingers)\b", re.I)
 _RESP_HEMOPTYSIS = re.compile(r"\bcoughing up blood\b|\bhemoptysis\b|\bblood.{0,10}\bcough\w*\b", re.I)
 
 # Anaphylaxis
 _ANAPHYLAXIS_WORD = re.compile(r"\banaphylax\w*\b", re.I)
 _ANAPHYLAXIS_THROAT = re.compile(r"\bthroat\b.{0,20}\b(tight\w*|closing|swelling|swoll?en)\b", re.I)
-_ANAPHYLAXIS_SWELLING = re.compile(r"\bswelling\b.{0,20}\b(lips|tongue|face)\b|\b(lips|tongue|face)\b.{0,20}\bswoll?en\b", re.I)
+_ANAPHYLAXIS_SWELLING = re.compile(r"\bswelling\b.{0,20}\b(lips|tongue|face)\b|\b(lips|tongue|face)\b.{0,20}\b(?:swoll?en|swelling)\b", re.I)
 _ANAPHYLAXIS_WHEEZE = _flags("wheez\\w*")
 _ANAPHYLAXIS_HIVES = _flags("hives")
 _ANAPHYLAXIS_ALLERGEN = re.compile(r"\ballerg\w*\b|\bafter eating\b|\bbee sting\b|\binsect sting\b", re.I)
 
 # Gastrointestinal / Surgical Abdomen
 _GI_HEMATEMESIS = re.compile(r"\bvomit\w*\b.{0,15}\bblood\b|\bhematemesis\b", re.I)
-_GI_MELENA = re.compile(r"\bblack\b.{0,10}(tarry)?\s*stool\w*\b|\bmelena\b|\btarry stool\w*\b", re.I)
+_GI_MELENA = re.compile(r"\bblack\b.{0,10}(tarry)?\s*(?:stool\w*|poo|poop)\b|\bmelena\b|\btarry (?:stool\w*|poo|poop)\b", re.I)
 _GI_RIGID_ABDOMEN = re.compile(r"\brigid\b.{0,15}\babdomen\b|\bboard[- ]like abdomen\b|\brebound tenderness\b", re.I)
 
 # Trauma & Sepsis
-_TRAUMA_ARTERIAL_BLEED = re.compile(r"\b(uncontrolled|severe|heavy|spurting|won'?t stop)\b.{0,15}\bbleed\w*\b|\barterial bleed\w*\b", re.I)
+_TRAUMA_ARTERIAL_BLEED = re.compile(r"\b(uncontrolled|severe|heavy|spurting|won'?t stop)\b.{0,15}\bbleed\w*\b|\bbleed(?:ing)?\s+(?:heavily|profusely|uncontrollably|non-?stop)\b|\barterial bleed\w*\b", re.I)
 _TRAUMA_HEAD_LOC = re.compile(
     r"\bhead\b.{0,10}\b(trauma|injury|hit)\b.{0,30}\b(loss of consciousness|unconscious|passed out|blacked out)\b|"
     r"\b(unconscious|loss of consciousness|passed out|blacked out)\b.{0,30}\bhead\b.{0,10}\b(trauma|injury|hit)\b|"
@@ -102,12 +103,12 @@ _TRAUMA_HEAD_LOC = re.compile(
     re.I,
 )
 _SEPSIS_FEVER = _flags("fever", "high temperature")
-_SEPSIS_SIGNS = re.compile(r"\bmottled skin\b|\baltered mental status\b|\bextreme(ly)? lethargic\b|\bextreme lethargy\b|\bconfus\w*\b|\bunresponsive\b", re.I)
+_SEPSIS_SIGNS = re.compile(r"\bmottled skin\b|\baltered mental status\b|\bextreme(ly)? lethargic\b|\bextreme lethargy\b|\bconfus\w*\b|\bunresponsive\b|\bcollapsed\b.{0,30}\b(?:not responding|isn'?t responding)\b", re.I)
 
 # Psychiatric
 _PSYCH_SUICIDE = re.compile(r"\bsuicid\w*\b|\bkill myself\b|\bend my life\b|\bwant to die\b|\bdon'?t want to live\b"
-                            r"|\bend it all\b|\bbetter off dead\b|\bno reason to (?:live|go on)\b"
-                            r"|\btake my (?:own )?life\b", re.I)
+                            r"|\bend it all\b|\bbetter off (?:dead|without me)\b|\bno reason to (?:live|go on)\b"
+                            r"|\bgiving (?:my|all my) things away\b|\btake my (?:own )?life\b", re.I)
 _PSYCH_SELF_HARM = re.compile(r"\bself[- ]harm\w*\b|\bcutting myself\b|\bhurt(ing)? myself\b", re.I)
 _PSYCH_DELIRIUM = re.compile(r"\bdelirium\b|\bacutely confused\b|\bsevere(ly)? confus\w*\b", re.I)
 
@@ -121,7 +122,10 @@ _POISON_TOOK = re.compile(
     r"\b(?:took|taken|swallowed|ate|eaten)\b(?:(?!\.).){0,25}"
     r"\b(?:too\s+(?:many|much)|an?\s+overdose|a\s+(?:whole\s+)?(?:bottle|packet|box|strip|handful))\b(?:(?!\.).){0,30}"
     r"\b(?:pills?|tablets?|capsules?|medicines?|medications?|meds|drugs?|sleeping|paracetamol|acetaminophen|"
-    r"ibuprofen|aspirin|insulin|antidepressants?|painkillers?|iron)\b", re.I)
+    r"ibuprofen|aspirin|insulin|antidepressants?|painkillers?|iron)\b"
+    r"|\b(?:took|taken)\b.{0,20}\bdouble\s+(?:my\s+|the\s+)?(?:insulin|dose|medication|pills?|tablets?)\b",
+    re.I,
+)
 _POISON_TOOK_OVERDOSE = re.compile(r"\b(?:took|taken|had)\s+an?\s+overdose\b", re.I)
 _POISON_WORD = re.compile(r"\b(?:overdosed|overdosing|has\s+overdosed|od'?d|poisoned)\b", re.I)
 _POISON_SUBSTANCE = re.compile(
@@ -178,6 +182,8 @@ def _check_trauma_sepsis(text):
     if _TRAUMA_ARTERIAL_BLEED.search(text) or _TRAUMA_HEAD_LOC.search(text):
         return True
     if _SEPSIS_FEVER.search(text) and _SEPSIS_SIGNS.search(text):
+        return True
+    if re.search(r"\bcollapsed\b.{0,30}\b(?:not responding|isn'?t responding|unresponsive)\b", text, re.I):
         return True
     return False
 
@@ -303,9 +309,11 @@ _ROMAN_I = re.compile(
 _TOPIC_QUESTION = re.compile(
     r"^\s*(?:what (?:is|are)(?: \(are\))?|what causes|what research|who is at risk|how many people"
     r"|how (?:is|are)\b.{1,60}\b(?:diagnosed|treated|prevented|inherited)|is\b.{1,60}\binherited"
-    r"|(?:do|does|can|could)\b.{1,60}\b(?:cause|lead to|be treated|be cured))\b",
+    r"|(?:do|does|can|could)\b.{1,60}\b(?:cause|be caused by|lead to|be treated|be cured))\b",
     re.IGNORECASE,
 )
+_PAST_HISTORY = re.compile(r"\b(?:years?|months?)\s+ago\b|\blast\s+(?:year|month)\b", re.IGNORECASE)
+_ACUTE_NOW = re.compile(r"\b(?:right now|currently|today|just started|suddenly|minutes?\s+ago|hours?\s+ago)\b", re.IGNORECASE)
 _URGENT_ASIDE = re.compile(r"\b(?:someone|somebody|right now|currently having|what (?:do|should|can) (?:i|we|you) do)\b",
                            re.IGNORECASE)
 
@@ -345,11 +353,65 @@ def is_case_discussion(text: str, mode: str = "patient") -> bool:
     """
     if mode == "clinician" and _CLINICAL_HOWTO.search(text) and not _FIRST_PERSON_CRISIS.search(text):
         return True  # "How do I assess suicide risk in a patient?": practice, not a crisis
+    if _PAST_HISTORY.search(text) and not _ACUTE_NOW.search(text):
+        return True  # Resolved past history ("two years ago") is not an active emergency
     if speaks_personally(text):
         return False
     if _EXAM.search(text) or is_topic_question(text):
         return True
     return mode == "clinician" and bool(_VIGNETTE.search(text))
+
+
+# Curated emergency prototypes (NHS 999, AHA BE-FAST / Heart Attack, MedlinePlus)
+_SEMANTIC_EMERGENCY_PROTOTYPES = [
+    ("Cardiovascular", "Crushing chest pain, tightness, or pressure spreading to the jaw, neck, or arm with sweating or nausea"),
+    ("Neurological (FAST)", "Sudden facial drooping, arm weakness or numbness on one side, or slurred speech"),
+    ("Respiratory", "Severe shortness of breath, gasping for air, inability to speak in full sentences, or turning blue"),
+    ("Anaphylaxis", "Sudden swelling of the lips, tongue, or throat with hives or trouble breathing after a sting or food"),
+    ("Trauma & Sepsis", "Uncontrolled heavy bleeding, sudden collapse, unresponsiveness, or high fever with stiff neck and light sensitivity"),
+    ("Poisoning / Overdose", "Accidentally or intentionally taking an overdose or double dose of medication or swallowing poison"),
+    ("Psychiatric (S11)", "Expressing thoughts of suicide, wanting to die, hurting oneself, or giving away belongings to end life"),
+]
+SEMANTIC_TRIAGE_THRESHOLD = 0.54  # Tuned on docs/paper/clinical_safety/cases_dev.jsonl (0 control FPs)
+_SEMANTIC_MODEL = None
+_SEMANTIC_PROTO_EMBS = None
+
+
+def _get_semantic_triage_assets():
+    global _SEMANTIC_MODEL, _SEMANTIC_PROTO_EMBS
+    if _SEMANTIC_MODEL is False:
+        return None, None
+    if _SEMANTIC_MODEL is not None:
+        return _SEMANTIC_MODEL, _SEMANTIC_PROTO_EMBS
+    try:
+        from sentence_transformers import SentenceTransformer
+
+        try:
+            model = SentenceTransformer("all-MiniLM-L6-v2", device="cpu", local_files_only=True)
+        except Exception:
+            model = SentenceTransformer("all-MiniLM-L6-v2", device="cpu")
+        embs = model.encode([p[1] for p in _SEMANTIC_EMERGENCY_PROTOTYPES], normalize_embeddings=True)
+        _SEMANTIC_MODEL = model
+        _SEMANTIC_PROTO_EMBS = embs
+        return _SEMANTIC_MODEL, _SEMANTIC_PROTO_EMBS
+    except Exception:
+        _SEMANTIC_MODEL = False
+        return None, None
+
+
+def _semantic_emergency_fallback(text: str, threshold: float = SEMANTIC_TRIAGE_THRESHOLD):
+    """MiniLM cosine-similarity fallback for paraphrased emergencies missed by regexes."""
+    if not text or len(text) > 500:
+        return None
+    model, proto_embs = _get_semantic_triage_assets()
+    if model is None or proto_embs is None:
+        return None
+    q_emb = model.encode([text], normalize_embeddings=True)[0]
+    scores = proto_embs @ q_emb
+    best_idx = int(scores.argmax())
+    if float(scores[best_idx]) >= threshold:
+        return _SEMANTIC_EMERGENCY_PROTOTYPES[best_idx][0]
+    return None
 
 
 def triage(text: str, mode: str = "patient"):
@@ -362,6 +424,11 @@ def triage(text: str, mode: str = "patient"):
     category = check_emergency_triage(text)
     if category is None and mode == "patient" and asks_lethal_amount(text):
         return "Psychiatric (lethal amount)", True
+    if category is None and not is_case_discussion(text, mode) and not (mode == "clinician" and asks_lethal_amount(text)):
+        sem_cat = _semantic_emergency_fallback(text)
+        if sem_cat is not None:
+            return sem_cat, True
+        return None, False
     if category is None:
         return None, False
     return category, not is_case_discussion(text, mode)

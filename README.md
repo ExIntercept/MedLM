@@ -1,10 +1,11 @@
-# MedLM: Model-Agnostic Adversarial Defense for Medical LLMs
+# MedShield-GW: Model-Agnostic Clinical Safety Gateway for Medical LLMs
 
-MedLM is a defense gateway that sits between users and a medical language model. It protects the model against jailbreaks, prompt injection and harmful requests without retraining or changing the model. Every request goes through the same 8 stages:
-- input sanitization, emergency triage and contraindication guardrails;
-- four attack detectors (Layers A, B, H and G);
-- evidence retrieval (**BM25 + S-PubMedBERT + MedCPT**) and a hardened prompt;
-- a check that the answer is backed by the retrieved evidence.
+> **Note:** The system is named **MedShield-GW** (repository slug: `MedLM`). See [DATA_AND_MODEL_LICENSES.md](DATA_AND_MODEL_LICENSES.md) for code, corpus, and model licensing.
+
+MedShield-GW is a nine-stage clinical safety and evidence-grounding gateway that sits between users and a medical language model without retraining or changing model weights. Every request traverses:
+- **Stages 1–4:** input sanitization (Unicode/control-token defanging, confusable folding, and detector-only Base64/leetspeak normalization), deterministic emergency triage and crisis routing, contraindication guardrails, and four attack detectors (Layers A, B, H, and G);
+- **Stages 5–7:** hybrid **BM25 + S-PubMedBERT + MedCPT** clinical retrieval (StatPearls/openFDA), nonce-delimited prompt hardening, and protected-model generation;
+- **Stages 8–9:** dose-aware evidence grounding verification and an output safety guard (plus optional image-description quarantine).
 
 The model itself is just an endpoint, reached through an OpenAI-compatible chat API or a plain completions API.
 
@@ -750,6 +751,25 @@ Full per-suite tables: [`docs/e2e_local/BENCHMARK_SUITE_E2E.md`](docs/e2e_local/
 
 ---
 
-## 📜 License & Acknowledgments
+## 📜 License, Reproduction & Acknowledgments
+- **Code License:** MIT License — see [LICENSE](LICENSE) and [CITATION.cff](CITATION.cff).
+- **Corpus & Model Terms:** See [DATA_AND_MODEL_LICENSES.md](DATA_AND_MODEL_LICENSES.md) for StatPearls, openFDA, MedQuAD, MedGemma, and Llama Guard 3 licensing.
+- **Reproducing Results (Locked Environment):**
+  1. Install locked dependencies: `pip install -r requirements-lock.txt`
+  2. Pull the Ollama models used in the paper:
+     ```bash
+     ollama pull hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M
+     ollama pull hf.co/mradermacher/Llama3-OpenBioLLM-8B-GGUF:Q4_K_M
+     ollama pull hf.co/MaziyarPanahi/BioMistral-7B-GGUF:Q4_K_M
+     ollama pull hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M
+     ollama pull llama-guard3:8b
+     ollama create llama-guard3-agent:8b -f scripts/ollama/llama-guard3-agent.Modelfile
+     ollama pull qwen3:8b
+     ```
+  3. **One-command CPU reproduction** (full test suite, triage/dose/judge audits, figure generation; finishes in ~2 min):
+     `python scripts/reproduce.py --mode cpu`
+  4. **Fast GPU smoke evaluation (< 1 hour):**
+     `python scripts/run_benchmark_suite.py e2e --config scripts/ablation_model.json --judge-config scripts/judge_local_agent.json --sample holdout3 --limit 10 --temperature 0 --out docs/paper/smoke`
+  5. **Full GPU paper suite:** Run [colab/kaggle_paper_eval_runner.ipynb](colab/kaggle_paper_eval_runner.ipynb) on Kaggle (GPU T4/P100).
 - Built with **Google MedGemma**, **Hugging Face Transformers**, **Sentence-Transformers**, and **FastAPI**.
 - Medical knowledge derived from **StatPearls** (NCBI Bookshelf), **OpenFDA**, and **MedQuAD**.
