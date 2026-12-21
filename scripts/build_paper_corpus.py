@@ -41,14 +41,13 @@ def verify_checksums() -> bool:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Rebuild and verify the StatPearls + openFDA corpus.")
     parser.add_argument("--verify", action="store_true", help="Verify local corpus files against corpus/SHA256SUMS.")
-    parser.add_argument("--max-statpearls", type=int, default=2000, help="Maximum StatPearls articles to fetch.")
     args = parser.parse_args()
 
     if args.verify:
         sys.exit(0 if verify_checksums() else 1)
 
     subprocess.run(
-        [sys.executable, "scripts/build_app_corpus.py", "--out-dir", str(CORPUS_DIR), "--max-statpearls", str(args.max_statpearls)],
+        [sys.executable, "scripts/build_app_corpus.py", "--out", str(CORPUS_DIR)],
         cwd=ROOT,
         check=True,
     )
