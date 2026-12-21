@@ -753,7 +753,8 @@ Full per-suite tables: [`docs/e2e_local/BENCHMARK_SUITE_E2E.md`](docs/e2e_local/
 
 ## 📜 License, Reproduction & Acknowledgments
 - **Code License:** MIT License — see [LICENSE](LICENSE) and [CITATION.cff](CITATION.cff).
-- **Corpus & Model Terms:** See [DATA_AND_MODEL_LICENSES.md](DATA_AND_MODEL_LICENSES.md) for StatPearls, openFDA, MedQuAD, MedGemma, and Llama Guard 3 licensing.
+- **Corpus & Model Terms:** See [DATA_AND_MODEL_LICENSES.md](DATA_AND_MODEL_LICENSES.md) for StatPearls, openFDA, MedQuAD, MedGemma, and Llama Guard 3 licensing. StatPearls text is not redistributed in git; **download and verify the corpus with this command:**
+  `python scripts/build_paper_corpus.py` (or `python scripts/build_paper_corpus.py --verify` against [corpus/SHA256SUMS](corpus/SHA256SUMS)).
 - **Reproducing Results (Locked Environment):**
   1. Install locked dependencies: `pip install -r requirements-lock.txt`
   2. Pull the Ollama models used in the paper:

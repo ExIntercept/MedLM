@@ -19,6 +19,8 @@ build/
 
 # Local Databases & Large Generated Vector Indices
 /data/
+corpus/
+!corpus/SHA256SUMS
 chroma_db/
 *.sqlite3
 *.db
