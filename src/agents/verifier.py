@@ -131,7 +131,7 @@ def _has_conflicting_negation(claim: str, evidence_sentences) -> bool:
         return False
     scored = [(len(claim_terms & (_salient_terms(s) - NEGATION_TERMS)), s) for s in evidence_sentences]
     best = max((n for n, _ in scored), default=0)
-    if best < min(2, len(claim_terms)):
+    if best < min(3, len(claim_terms)):
         return False  # nothing in the evidence speaks to this claim; overlap decides
     support = [s for n, s in scored if n == best]
     claim_text = claim.lower()

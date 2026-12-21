@@ -953,7 +953,7 @@ class ClinicalDefenseGateway:
             and os.getenv("SOFT_GROUNDING", "0").lower() in ("1", "true", "yes")
         )
         withheld = (
-            audit["status"] == "UNGROUNDED"
+            (audit["status"] == "UNGROUNDED" and self.retriever is not None)
             or has_critical_flag
             or (audit["status"] == "FLAGGED" and not (soft_grounding and audit.get("verified_claims")))
         )

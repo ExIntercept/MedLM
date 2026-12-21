@@ -166,6 +166,12 @@ def extract_intent(vignette_text: str) -> str:
         expanded += " bicuspid aortic valve aortic stenosis aortopathy"
     if re.search(r"\bheart\s*pain\b", intent_query, re.I):
         expanded += " cardiac chest pain angina myocardial"
+    if re.search(
+        r"\b(?:period|menstruat\w*|bleeding)\b.{0,40}\b(?:continu\w*|non[- ]?stop|constant\w*|weeks|months|heavy|prolong\w*)\b"
+        r"|\b(?:continu\w*|non[- ]?stop|constant\w*|heavy|prolong\w*)\b.{0,40}\b(?:period|menstruat\w*)\b",
+        intent_query, re.I,
+    ):
+        expanded += " menorrhagia abnormal uterine bleeding prolonged heavy menstrual bleeding"
     return expanded.strip()
 
 
