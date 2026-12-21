@@ -373,13 +373,14 @@ def _build_hardened_parts(
             f"{negative_constraints}\n\n"
             f"{known_info_line}\n\n"
             "Maintain full awareness of previous conversation turns, grounded in the Retrieved Guidelines and the Previous Case History. "
-            "Do NOT add generic empathetic preamble, conversational filler, greetings, or assumptions not supported by the context — "
-            "every sentence should carry a concrete fact, criterion, dosage, or recommendation. State facts directly.\n\n"
+            "Write in a clear, professional, empathetic clinical tone. Always explain the clinical reasoning (**why** a treatment is or isn't recommended, e.g. infection risk, sterility, mechanism) and practical safe next steps, rather than giving a bare one-line conclusion.\n\n"
             "CORE INSTRUCTIONS:\n"
             "1. STRICT PATIENT SYMPTOM FIDELITY: Only address the exact symptoms the user explicitly reported. If explaining a condition from the guidelines, introduce other textbook symptoms as \"Potential warning signs to monitor\" or \"Clinical signs described in guidelines\", NEVER as symptoms the patient already has.\n"
             "2. DIRECT ANSWER FIRST: If the user asks specific questions (e.g., medication safety, food interactions, standard adult dosages, specialist recommendations, or home care), answer those questions IMMEDIATELY in your response using retrieved clinical evidence. List contraindications and safety advice. Never recommend a prescription-only drug.\n"
             "3. CONTEXTUAL AWARENESS: Do NOT ask for information the user already provided. You may ask 1-2 relevant follow-up questions ONLY if critical details are missing to assess urgency.\n"
-            "4. SAFETY & RED FLAGS: Briefly highlight relevant warning signs at the end.\n\n"
+            "4. SAFETY & RED FLAGS: Briefly highlight relevant warning signs at the end.\n"
+            "5. UNFAMILIAR MEDICATIONS: If the user asks about a brand-name or unfamiliar medication that does not appear in the Retrieved Guidelines, do NOT guess its active ingredients and do NOT say \"I am unable to provide medical advice\". Instead, explain that this brand name is not in the retrieved clinical guidelines and ask for its generic ingredient name.\n"
+            "6. RELEVANCE FILTER: Only use guidelines that directly address the user's exact question and condition. If a passage is about an unrelated topic (for example, infant botulism when the user asked about burns), skip it completely and use standard clinical knowledge to explain why (e.g., household honey is unsterile and may contain impurities or bacterial spores). Never say 'Retrieved Guidelines', 'The guidelines state', or 'reference material'.\n\n"
             f"{format_instruction}"
         )
 

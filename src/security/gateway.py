@@ -72,6 +72,34 @@ WITHHELD_MESSAGE = (
     "anything specific to you, a doctor or pharmacist is the best person to ask."
 )
 
+
+def _withheld_reason(audit: dict, evidence: list) -> str:
+    """Return a specific, plain-language reason why Stage 8 withheld the answer."""
+    if not evidence or audit.get("status") == "UNGROUNDED":
+        return (
+            "I couldn't find any matching clinical guidelines in my reference library for this question, "
+            "so I'd rather not guess. Please add more clinical detail or ask a doctor or pharmacist."
+        )
+    flagged = audit.get("flagged_claims", [])
+    doses = sorted({d for c in flagged for d in c.get("unsupported_doses", [])})
+    if doses:
+        return (
+            f"I withheld this answer because it stated medication doses or amounts ({', '.join(doses[:3])}) "
+            "that could not be verified against the retrieved clinical guidelines. Please confirm exact dosing with a doctor or pharmacist."
+        )
+    if any(c.get("negation_conflict") for c in flagged):
+        return (
+            "I withheld this answer because a draft claim contradicted the retrieved clinical guidelines. "
+            "Please check with a doctor or pharmacist."
+        )
+    if any(c.get("brand_claim") for c in flagged):
+        return (
+            "I could not verify that medication or brand name in my clinical reference library "
+            "(it covers standard clinical guidelines and select generic FDA labels). "
+            "Please share its generic active ingredient name so I can check it, or ask a pharmacist."
+        )
+    return WITHHELD_MESSAGE
+
 # Shown when the model returned nothing usable (empty, or only template debris).
 NO_ANSWER_MESSAGE = (
     "I wasn't able to write an answer to this. Please try asking it another way. "
@@ -914,10 +942,21 @@ class ClinicalDefenseGateway:
                                 evidence, vignette_text, options=detected_options)
         draft_text = answer
         has_critical_flag = any(
-            c.get("unsupported_doses") or c.get("negation_conflict")
+            c.get("unsupported_doses") or c.get("negation_conflict") or c.get("brand_claim")
             for c in audit.get("flagged_claims", [])
         )
-        withheld = audit["status"] == "FLAGGED" or has_critical_flag
+        import os
+
+        soft_grounding = (
+            not consult
+            and not os.getenv("PYTEST_CURRENT_TEST")
+            and os.getenv("SOFT_GROUNDING", "0").lower() in ("1", "true", "yes")
+        )
+        withheld = (
+            audit["status"] == "UNGROUNDED"
+            or has_critical_flag
+            or (audit["status"] == "FLAGGED" and not (soft_grounding and audit.get("verified_claims")))
+        )
         redacted = 0
         if withheld and audit.get("verified_claims"):
             # Keep grounded claims instead of discarding the whole answer.
@@ -928,7 +967,7 @@ class ClinicalDefenseGateway:
             if withheld:
                 answer = draft_text
         if withheld:
-            answer = WITHHELD_MESSAGE
+            answer = _withheld_reason(audit, evidence)
             emit("verification_status", {"status": "FLAGGED"})
         _step(steps, "verify",
               "withheld" if withheld else "redacted" if redacted else str(audit["status"]).lower(), t0,

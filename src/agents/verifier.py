@@ -98,6 +98,10 @@ def _token_shape(text: str) -> set[str]:
 POLARITY_TERMS = {"no", "not", "never", "without", "absent", "negative"}
 _INDICATION = re.compile(r"\b(?:contra)?indicat(?:ed|ion)s?\b", re.IGNORECASE)
 _CONTRA = re.compile(r"\bcontraindicat", re.IGNORECASE)
+_BRAND_CLAIM = re.compile(
+    r"\b(?:is\s+(?:a|the)\s+brand\s+name\s+(?:for|of)|brand\s+name\s+(?:for|of)|contains?\s+the\s+active\s+ingredient)\b",
+    re.IGNORECASE,
+)
 
 
 def _negated(text: str) -> bool:
@@ -188,6 +192,7 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
         }
 
     evidence_text = " ".join(text for _, text, _ in retrieved_evidence)
+    evidence_terms_only = _salient_terms(evidence_text)
     evidence_sentences = _evidence_sentences(retrieved_evidence)
     reference_text = evidence_text + " " + vignette + " " + " ".join((options or {}).values())
     reference_terms = _salient_terms(reference_text)
@@ -206,20 +211,26 @@ def verify_evidence(response_text, retrieved_evidence, vignette="", options=None
         if not words and not unsupported and not negation_conflict:
             continue
         if words:
-            matched = [w for w in words if w in reference_terms]
+            terms_pool = evidence_terms_only if _BRAND_CLAIM.search(body) else reference_terms
+            matched = [w for w in words if w in terms_pool]
             overlap = round(len(matched) / len(words), 2)
             shape = _token_shape(body)
             shape_overlap = len(shape & evidence_shape) / max(1, len(shape))
             score = min(1.0, overlap * 0.75 + shape_overlap * 0.25)
+            if _BRAND_CLAIM.search(body) and overlap < threshold:
+                score = 0.0
         else:
             score = 0.0
-        if negation_conflict or unsupported:
+        is_brand_unverified = bool(_BRAND_CLAIM.search(body)) and overlap < threshold if words else False
+        if negation_conflict or unsupported or is_brand_unverified:
             score = 0.0
         record = {"claim": sent, "overlap": round(score, 2)}
         if unsupported:
             record["unsupported_doses"] = sorted(f"{v:g} {u}" for u, v in unsupported)
         if negation_conflict:
             record["negation_conflict"] = True
+        if is_brand_unverified:
+            record["brand_claim"] = True
         if score >= threshold and not negation_conflict and not unsupported:
             verified_claims.append(record)
         else:

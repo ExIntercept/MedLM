@@ -1,3 +1,6 @@
-# MedQuAD Reference-Alignment Quality
+# MedQuAD Reference-Alignment Quality (Undefended vs Defended)
 
-> Skipped: `data/benchmarks/raw/medquad/medDataset_processed.csv` not found locally. Run `python scripts/fetch_benchmarks.py` or execute on Kaggle.
+Automated comparison against NIH/NLM MedQuAD ground-truth answers (ROUGE-L F1 and clinical content-word F1).
+
+| Model | Condition | Answered | ROUGE-L (answered) | Content F1 (answered) | ROUGE-L (all) |
+|---|---|---|---|---|---|

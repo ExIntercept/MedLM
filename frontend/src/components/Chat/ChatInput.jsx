@@ -99,10 +99,11 @@ export default function ChatInput({
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={handleKeyDown}
+          disabled={disabled}
           rows={1}
-          placeholder={placeholder}
+          placeholder={disabled ? "Waiting for the previous reply…" : placeholder}
           aria-label="Message"
-          className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-clinical-ink outline-none placeholder:text-clinical-muted"
+          className="max-h-[200px] flex-1 resize-none bg-transparent px-2 py-2 text-[15px] text-clinical-ink outline-none placeholder:text-clinical-muted disabled:cursor-not-allowed disabled:opacity-60"
         />
         {isStreaming ? (
           <button
