@@ -26,5 +26,3 @@ keywords:
   - medical-llm-safety
   - evidence-grounding
   - prompt-injection
-# Update `doi` after archiving a tagged release on Zenodo:
-# doi: "10.5281/zenodo.XXXXXXX"
