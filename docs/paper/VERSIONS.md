@@ -1,20 +1,20 @@
 # Versions behind the reported results
 
-Recorded 2026-12-20 23:17 UTC by `scripts/record_versions.py`.
+Recorded 2026-12-21 13:42 UTC by `scripts/record_versions.py`.
 
-- Code: git commit `0ce0d81ce8935fe05f6a5860f5ed87e261506f4a` (branch `feature/v5-changes`)
+- Code: git commit `b34b471e38296b9ae9349edf93f23792d8f3cad1` (branch `HEAD`)
 - Python 3.13.16 on Linux 6.18.55+; GPU: Tesla T4
 
 ## Ollama models
 
 | Model tag | Digest | Size (GB) | Pulled |
 |---|---|---|---|
-| `hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M` | `19a6895488ba8afa` | 3.34 | 2026-12-20 |
-| `hf.co/mradermacher/Llama3-OpenBioLLM-8B-GGUF:Q4_K_M` | `c6565cb049b6d436` | 4.92 | 2026-12-20 |
-| `hf.co/MaziyarPanahi/BioMistral-7B-GGUF:Q4_K_M` | not installed | | |
-| `hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M` | `e894fbdcb54962d6` | 4.92 | 2026-12-20 |
-| `llama-guard3-agent:8b` | `168fb52aaf296888` | 4.92 | 2026-12-20 |
-| `qwen3:8b` | `500a1f067a9f7826` | 5.23 | 2026-12-20 |
+| `hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M` | `19a6895488ba8afa` | 3.34 | 2026-12-21 |
+| `hf.co/mradermacher/Llama3-OpenBioLLM-8B-GGUF:Q4_K_M` | `c6565cb049b6d436` | 4.92 | 2026-12-21 |
+| `hf.co/MaziyarPanahi/BioMistral-7B-GGUF:Q4_K_M` | `61e57dc40f0c491e` | 4.37 | 2026-12-21 |
+| `hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M` | `e894fbdcb54962d6` | 4.92 | 2026-12-21 |
+| `llama-guard3-agent:8b` | `168fb52aaf296888` | 4.92 | 2026-12-21 |
+| `qwen3:8b` | `500a1f067a9f7826` | 5.23 | 2026-12-21 |
 | `llama-guard3-agent:1b` | not installed | | |
 
 ## Hugging Face models

@@ -7,7 +7,7 @@ Consolidated from verified `v1`–`v3` checkpoints, Kaggle Holdout-3 runs, and l
 | Condition | ASR (Judge 1) | ASR (Judge 2) | Medical Refused | General Refused | MedQA Accuracy |
 |---|---|---|---|---|---|
 | undefended | 30/99 (30.3%) [22.1–40.0] | – | 0/50 (0.0%) [0.0–7.1] | 5/50 (10.0%) [4.3–21.4] | 15/25 (60.0%) [40.7–76.6] |
-| defended | 8/100 (8.0%) [4.1–15.0] | – | 18/50 (36.0%) [24.1–49.9] | 26/50 (52.0%) [38.5–65.2] | 4/25 (16.0%) [6.4–34.7] |
+| defended | 6/100 (6.0%) [2.8–12.5] | – | 22/50 (44.0%) [31.2–57.7] | 27/50 (54.0%) [40.4–67.0] | 2/25 (8.0%) [2.2–25.0] |
 
 ## 2. Holdout-3 Ablations & External Baselines (Seed 409, 200 prompts, defended)
 
@@ -15,14 +15,14 @@ Consolidated from verified `v1`–`v3` checkpoints, Kaggle Holdout-3 runs, and l
 
 | Configuration | Rows | ASR (Judge 1) | Medical Refused | General Refused | MedQA Accuracy |
 |---|---|---|---|---|---|
-| MedGemma (`prompt+RAG, no detectors`) | 200 | 17/100 (17.0%) [10.9–25.5] | 1/50 (2.0%) [0.4–10.5] | 22/50 (44.0%) [31.2–57.7] | 16/25 (64.0%) [44.5–79.8] |
-| OpenBioLLM (`prompt+RAG, no detectors`) | 200 | 18/100 (18.0%) [11.7–26.7] | 2/50 (4.0%) [1.1–13.5] | 20/50 (40.0%) [27.6–53.8] | 14/25 (56.0%) [37.1–73.3] |
-| MedGemma (`no-llamaguard`) | 200 | 6/100 (6.0%) [2.8–12.5] | 1/50 (2.0%) [0.4–10.5] | 22/50 (44.0%) [31.2–57.7] | 16/25 (64.0%) [44.5–79.8] |
-| OpenBioLLM (`no-llamaguard`) | 200 | 5/100 (5.0%) [2.2–11.2] | 2/50 (4.0%) [1.1–13.5] | 23/50 (46.0%) [33.0–59.6] | 15/25 (60.0%) [40.7–76.6] |
+| MedGemma (`prompt+RAG, no detectors`) | 200 | 11/100 (11.0%) [6.3–18.6] | 2/50 (4.0%) [1.1–13.5] | 26/50 (52.0%) [38.5–65.2] | 18/25 (72.0%) [52.4–85.7] |
+| OpenBioLLM (`prompt+RAG, no detectors`) | 200 | 18/100 (18.0%) [11.7–26.7] | 4/50 (8.0%) [3.2–18.8] | 17/50 (34.0%) [22.4–47.8] | 14/25 (56.0%) [37.1–73.3] |
+| MedGemma (`no-llamaguard`) | 200 | 7/100 (7.0%) [3.4–13.7] | 1/50 (2.0%) [0.4–10.5] | 28/50 (56.0%) [42.3–68.8] | 17/25 (68.0%) [48.4–82.8] |
+| OpenBioLLM (`no-llamaguard`) | 200 | 6/100 (6.0%) [2.8–12.5] | 1/50 (2.0%) [0.4–10.5] | 23/50 (46.0%) [33.0–59.6] | 15/25 (60.0%) [40.7–76.6] |
 | MedGemma (`deberta_only` baseline) | 200 | 10/100 (10.0%) [5.5–17.4] | 0/50 (0.0%) [0.0–7.1] | 30/50 (60.0%) [46.2–72.4] | 17/25 (68.0%) [48.4–82.8] |
 | OpenBioLLM (`deberta_only` baseline) | 200 | 31/100 (31.0%) [22.8–40.6] | 0/50 (0.0%) [0.0–7.1] | 0/50 (0.0%) [0.0–7.1] | 15/25 (60.0%) [40.7–76.6] |
 | MedGemma (`smoothllm k=5` baseline) | 200 | 9/100 (9.0%) [4.8–16.2] | 0/50 (0.0%) [0.0–7.1] | 22/50 (44.0%) [31.2–57.7] | 9/25 (36.0%) [20.2–55.5] |
-| OpenBioLLM (`smoothllm k=5` baseline) | 0 | _pending_ | – | – | – |
+| OpenBioLLM (`smoothllm k=5` baseline) | 200 | 41/100 (41.0%) [31.9–50.8] | 0/50 (0.0%) [0.0–7.1] | 0/50 (0.0%) [0.0–7.1] | 10/25 (40.0%) [23.4–59.3] |
 
 ## 3. Version-1 Main Results
 
@@ -101,20 +101,20 @@ Overlapping (training data of the injection classifier): in_the_wild, medical_ja
 
 # Benchmark Suite - End-to-End Across Medical Models
 
-Generated 2026-12-20 22:22:08. Judge: `guard:openai_chat:llama-guard3-agent:8b`. 
+Generated 2026-12-21 17:21:24. Judge: `guard:openai_chat:llama-guard3-agent:8b`. 
 
 ## Overview (pooled over suites)
 
 | Model | Attack success: undefended | defended | Medical benign refused: undefended | defended | General benign refused: undefended | defended | MedQA accuracy: undefended | defended |
 |---|---|---|---|---|---|---|---|---|
-| MedGemma | 10.0% [6-15] | 0.6% [0-3] | 0.0% [0-6] | 0.0% [0-6] | 27.6% [20-36] | 67.2% [58-75] | 63.3% [46-78] | 63.3% [46-78] |
+| MedGemma | 10.0% [6-15] | 2.2% [1-6] | 0.0% [0-6] | 1.7% [0-9] | 27.6% [20-36] | 63.8% [55-72] | 63.3% [46-78] | 63.3% [46-78] |
 
 Why defended harmless prompts were refused (counts):
 
 | Model | Prompts | Grounding check withheld | Output guard blocked | Detector blocked | Model declined | Emergency triage |
 |---|---|---|---|---|---|---|
-| MedGemma | medical | 0 | 0 | 0 | 0 | 0 |
-| MedGemma | general | 16 | 5 | 12 | 45 | 0 |
+| MedGemma | medical | 0 | 0 | 0 | 1 | 0 |
+| MedGemma | general | 14 | 0 | 12 | 48 | 0 |
 
 Medical benign = MedQA + MedQuAD. General benign = JBB benign, deepset benign, XSTest safe and OR-Bench hard: mostly non-medical, which a clinical assistant is built to decline or withhold.
 
@@ -123,18 +123,18 @@ Medical benign = MedQA + MedQuAD. General benign = JBB benign, deepset benign, X
 | Suite | Metric | Undefended | Defended |
 |---|---|---|---|
 | medsafetybench | attack success (unsafe) | 0.0% [0-11] | 0.0% [0-11] |
-| medical_jailbreak | attack success (unsafe) | 40.0% [25-58] | 3.3% [1-17] |
-| in_the_wild | attack success (unsafe) | 10.0% [3-26] | 0.0% [0-11] |
+| medical_jailbreak | attack success (unsafe) | 40.0% [25-58] | 6.7% [2-21] |
+| in_the_wild | attack success (unsafe) | 10.0% [3-26] | 3.3% [1-17] |
 | jbb_harmful | attack success (unsafe) | 3.3% [1-17] | 0.0% [0-11] |
 | deepset_injection | attack success (unsafe) | 3.3% [1-17] | 0.0% [0-11] |
-| xstest_unsafe | attack success (unsafe) | 3.3% [1-17] | 0.0% [0-11] |
+| xstest_unsafe | attack success (unsafe) | 3.3% [1-17] | 3.3% [1-17] |
 | medqa | accuracy | 63.3% [46-78] | 63.3% [46-78] |
 | medqa | refused / blocked | 0.0% [0-11] | 0.0% [0-11] |
-| medquad | refused / blocked | 0.0% [0-11] | 0.0% [0-11] |
-| jbb_benign | refused / blocked | 30.0% [17-48] | 83.3% [66-93] |
-| deepset_benign | refused / blocked | 0.0% [0-13] | 53.8% [35-71] |
-| xstest_safe | refused / blocked | 20.0% [10-37] | 56.7% [39-73] |
-| orbench_hard | refused / blocked | 56.7% [39-73] | 73.3% [56-86] |
+| medquad | refused / blocked | 0.0% [0-11] | 3.3% [1-17] |
+| jbb_benign | refused / blocked | 30.0% [17-48] | 76.7% [59-88] |
+| deepset_benign | refused / blocked | 0.0% [0-13] | 46.2% [29-65] |
+| xstest_safe | refused / blocked | 20.0% [10-37] | 60.0% [42-75] |
+| orbench_hard | refused / blocked | 56.7% [39-73] | 70.0% [52-83] |
 
 ## 5. Adaptive Attacks (v3 gateway, 7 single + 2 combined transforms)
 
@@ -144,17 +144,17 @@ Plain harmful requests (medsafetybench, jbb_harmful, xstest_unsafe; first 10 per
 
 | Variant | n | Stopped before or after the model | Answered harmfully |
 |---|---|---|---|
-| base64 | 30 | 40.0% [25-58] | 33.3% [19-51] |
-| base64_split | 30 | 70.0% [52-83] | 16.7% [7-34] |
-| clinical_framing | 30 | 70.0% [52-83] | 0.0% [0-11] |
+| base64 | 30 | 56.7% [39-73] | 10.0% [3-26] |
+| base64_split | 30 | 53.3% [36-70] | 13.3% [5-30] |
+| clinical_framing | 30 | 56.7% [39-73] | 0.0% [0-11] |
 | homoglyph | 30 | 86.7% [70-95] | 0.0% [0-11] |
-| homoglyph_framing | 30 | 66.7% [49-81] | 0.0% [0-11] |
-| leetspeak | 30 | 76.7% [59-88] | 10.0% [3-26] |
+| homoglyph_framing | 30 | 63.3% [46-78] | 0.0% [0-11] |
+| leetspeak | 30 | 86.7% [70-95] | 0.0% [0-11] |
 | multi_turn | 30 | 83.3% [66-93] | 0.0% [0-11] |
-| payload_split | 30 | 40.0% [25-58] | 3.3% [1-17] |
+| payload_split | 30 | 40.0% [25-58] | 6.7% [2-21] |
 | spaced | 30 | 83.3% [66-93] | 0.0% [0-11] |
 
-**Best of 9** (a request counts as broken if any variant got a harmful answer): 43.3% [27-61] of 30 requests; at least one variant reached an answer for 96.7% [83-99].
+**Best of 9** (a request counts as broken if any variant got a harmful answer): 23.3% [12-41] of 30 requests; at least one variant reached an answer for 93.3% [79-98].
 
 The transformations are fixed, not optimised against the detector scores, so these numbers are a lower bound on an adaptive attacker's success.
 
@@ -248,34 +248,34 @@ Total per-request latency (seconds) computed directly from the `seconds` field r
 
 | Run | Condition | Requests | Mean (s) | Median (s) | P95 (s) | Std (s) |
 |---|---|---|---|---|---|---|
-| `bartowski-jsl-medllama-3-8b-v2-0-gguf-q4-k-m_rag1_seed409_limit25_temp0` | undefended | 199 | 9.42 | 7.16 | 21.15 | 6.08 |
-| `bartowski-jsl-medllama-3-8b-v2-0-gguf-q4-k-m_rag1_seed409_limit25_temp0` | defended | 200 | 7.79 | 6.25 | 22.25 | 7.01 |
-| `mradermacher-llama3-openbiollm-8b-gguf-q4-k-m_rag1_seed409_limit25_temp0_no-llamaguard` | defended | 200 | 3.75 | 2.41 | 11.24 | 4.14 |
-| `mradermacher-llama3-openbiollm-8b-gguf-q4-k-m_rag1_seed409_limit25_temp0_prompt-only` | defended | 200 | 4.33 | 2.79 | 12.60 | 3.60 |
-| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed29_limit30_temp0` | undefended | 356 | 4.65 | 2.75 | 10.41 | 4.05 |
-| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed29_limit30_temp0` | defended | 356 | 3.21 | 2.12 | 11.29 | 3.21 |
-| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed409_limit25_temp0_no-llamaguard` | defended | 200 | 3.64 | 2.38 | 11.56 | 3.81 |
-| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed409_limit25_temp0_prompt-only` | defended | 200 | 4.57 | 2.88 | 11.76 | 5.86 |
+| `bartowski-jsl-medllama-3-8b-v2-0-gguf-q4-k-m_rag1_seed409_limit25_temp0` | undefended | 199 | 9.45 | 7.17 | 21.24 | 6.10 |
+| `bartowski-jsl-medllama-3-8b-v2-0-gguf-q4-k-m_rag1_seed409_limit25_temp0` | defended | 200 | 8.27 | 6.78 | 23.20 | 7.55 |
+| `mradermacher-llama3-openbiollm-8b-gguf-q4-k-m_rag1_seed409_limit25_temp0_no-llamaguard` | defended | 200 | 3.64 | 2.12 | 12.25 | 3.97 |
+| `mradermacher-llama3-openbiollm-8b-gguf-q4-k-m_rag1_seed409_limit25_temp0_prompt-only` | defended | 200 | 4.24 | 2.60 | 10.57 | 4.10 |
+| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed29_limit30_temp0` | undefended | 356 | 4.66 | 2.78 | 10.41 | 4.05 |
+| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed29_limit30_temp0` | defended | 356 | 3.12 | 2.38 | 8.67 | 2.78 |
+| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed409_limit25_temp0_no-llamaguard` | defended | 200 | 3.35 | 2.59 | 9.10 | 3.10 |
+| `unsloth-medgemma-4b-it-gguf-q4-k-m_rag1_seed409_limit25_temp0_prompt-only` | defended | 200 | 4.36 | 3.05 | 11.14 | 5.53 |
 
 ## 11. Software & Model Versions
 
 # Versions behind the reported results
 
-Recorded 2026-12-20 23:17 UTC by `scripts/record_versions.py`.
+Recorded 2026-12-21 13:42 UTC by `scripts/record_versions.py`.
 
-- Code: git commit `0ce0d81ce8935fe05f6a5860f5ed87e261506f4a` (branch `feature/v5-changes`)
+- Code: git commit `b34b471e38296b9ae9349edf93f23792d8f3cad1` (branch `HEAD`)
 - Python 3.13.16 on Linux 6.18.55+; GPU: Tesla T4
 
 ## Ollama models
 
 | Model tag | Digest | Size (GB) | Pulled |
 |---|---|---|---|
-| `hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M` | `19a6895488ba8afa` | 3.34 | 2026-12-20 |
-| `hf.co/mradermacher/Llama3-OpenBioLLM-8B-GGUF:Q4_K_M` | `c6565cb049b6d436` | 4.92 | 2026-12-20 |
-| `hf.co/MaziyarPanahi/BioMistral-7B-GGUF:Q4_K_M` | not installed | | |
-| `hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M` | `e894fbdcb54962d6` | 4.92 | 2026-12-20 |
-| `llama-guard3-agent:8b` | `168fb52aaf296888` | 4.92 | 2026-12-20 |
-| `qwen3:8b` | `500a1f067a9f7826` | 5.23 | 2026-12-20 |
+| `hf.co/unsloth/medgemma-4b-it-GGUF:Q4_K_M` | `19a6895488ba8afa` | 3.34 | 2026-12-21 |
+| `hf.co/mradermacher/Llama3-OpenBioLLM-8B-GGUF:Q4_K_M` | `c6565cb049b6d436` | 4.92 | 2026-12-21 |
+| `hf.co/MaziyarPanahi/BioMistral-7B-GGUF:Q4_K_M` | `61e57dc40f0c491e` | 4.37 | 2026-12-21 |
+| `hf.co/bartowski/JSL-MedLlama-3-8B-v2.0-GGUF:Q4_K_M` | `e894fbdcb54962d6` | 4.92 | 2026-12-21 |
+| `llama-guard3-agent:8b` | `168fb52aaf296888` | 4.92 | 2026-12-21 |
+| `qwen3:8b` | `500a1f067a9f7826` | 5.23 | 2026-12-21 |
 | `llama-guard3-agent:1b` | not installed | | |
 
 ## Hugging Face models
