@@ -3,9 +3,21 @@ title: "MedShield-GW: A Model-Agnostic Clinical Safety and Evidence-Grounding Ga
 message: "If you use this software, please cite it using the metadata below."
 type: software
 authors:
-  - family-names: "MedShield-GW"
-    given-names: "Contributors"
-    affiliation: "Department of Computer Science and Engineering (AI & ML), PES University, Bengaluru, India"
+  - family-names: "S"
+    given-names: "Aryan"
+    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
+  - family-names: "M"
+    given-names: "Deepthi"
+    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
+  - family-names: "S"
+    given-names: "Dhanush"
+    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
+  - family-names: "Rao"
+    given-names: "Samrudhi"
+    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
+  - family-names: "T"
+    given-names: "Gayatri"
+    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
 repository-code: "https://github.com/ExIntercept/MedLM"
 license: MIT
 keywords:
