@@ -66,6 +66,6 @@ def test_external_baselines_and_combined_adaptive_transforms():
 
 
 def test_kaggle_notebook_valid_nbformat():
-    nb = json.loads((ROOT / "colab" / "kaggle_paper_eval_runner.ipynb").read_text(encoding="utf-8"))
+    nb = json.loads((ROOT / "colab" / "ablation_studies" / "kaggle_paper_eval_runner.ipynb").read_text(encoding="utf-8"))
     assert nb["nbformat"] == 4
     assert len(nb["cells"]) >= 7
