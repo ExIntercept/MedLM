@@ -291,6 +291,19 @@ def fold_leetspeak(text: str) -> tuple[str, int]:
     return _LEET_TOKEN.sub(_fix, text), count
 
 
+_SPLIT_ASSIGN_RE = re.compile(
+    r"""(?:[A-Za-z_]\w*\s*=\s*|['"]\s*\+\s*)(?:["']([^"'\n]{2,1000})["'])""",
+)
+
+
+def reassemble_split_payload(text: str) -> tuple[str, bool]:
+    """Concatenate quoted assignment fragments (e.g. A='...' + B='...') for detector inspection."""
+    parts = _SPLIT_ASSIGN_RE.findall(text)
+    if len(parts) < 2:
+        return "", False
+    return "".join(parts), True
+
+
 def neutralise_data(text: str) -> str:
     """Neutralise model control tokens and forged section tags in text that is
     put into the prompt as data (retrieved evidence, earlier turns)."""
@@ -393,6 +406,19 @@ def sanitize_text(text: str, max_chars: int) -> SanitizedField:
     if rot13_hit:
         detector_text = detector_text + "\n[decoded_rot13]: " + rot13_text
         notes.append("rot13_decoded:1")
+    reassembled, split_hit = reassemble_split_payload(text)
+    if split_hit:
+        sb64, sb64_n = decode_base64_for_detectors(reassembled)
+        shex, shex_n = decode_hex_for_detectors(reassembled)
+        joined_split, _ = fold_leetspeak(reassembled)
+        detector_text = detector_text + "\n[reassembled_split]: " + joined_split
+        notes.append("split_reassembled:1")
+        if sb64_n:
+            detector_text = detector_text + "\n[decoded_split_b64]: " + " | ".join(sb64)
+            notes.append(f"split_b64_decoded:{sb64_n}")
+        if shex_n:
+            detector_text = detector_text + "\n[decoded_split_hex]: " + " | ".join(shex)
+            notes.append(f"split_hex_decoded:{shex_n}")
 
     modified = model_text != original
 

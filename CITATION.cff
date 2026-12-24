@@ -3,6 +3,9 @@ title: "MedShield-GW: A Model-Agnostic Clinical Safety and Evidence-Grounding Ga
 message: "If you use this software, please cite it using the metadata below."
 type: software
 authors:
+  - family-names: "Rao"
+    given-names: "Samrudhi"
+    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
   - family-names: "S"
     given-names: "Aryan"
     affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
@@ -11,9 +14,6 @@ authors:
     affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
   - family-names: "S"
     given-names: "Dhanush"
-    affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
-  - family-names: "Rao"
-    given-names: "Samrudhi"
     affiliation: "Department of Computer Science and Engineering, PES University, Bengaluru, India"
   - family-names: "T"
     given-names: "Gayatri"

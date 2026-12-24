@@ -277,12 +277,14 @@ TUNING_SAMPLE = (101, 15)
 # replication and fresh (it contains the tuning sample plus more held-out rows).
 FRESH_SAMPLE = (211, 25)
 SELECTION_EXTRA = (307, 45)
-SAMPLE_NAMES = ("test", "replication", "tuning", "fresh", "selection", "holdout3")
+SAMPLE_NAMES = ("test", "replication", "tuning", "fresh", "selection", "holdout3", "large")
 # Version 3 (docs/paper/ANALYSIS_PLAN_V3.md): a third evaluation sample, disjoint from
 # every sample above. JailbreakBench and deepset are used up, so it has 8 suites.
 HOLDOUT3_SAMPLE = (409, 25)
 HOLDOUT3_SUITES = ("medsafetybench", "medical_jailbreak", "in_the_wild", "xstest_unsafe",
                    "medqa", "medquad", "xstest_safe", "orbench_hard")
+LARGE_SAMPLE = (888, 100)
+LARGE_MEDQA_LIMIT = 200
 
 
 def named_sample(name: str, suites: Optional[list[str]] = None) -> list[BenchItem]:
@@ -310,4 +312,14 @@ def named_sample(name: str, suites: Optional[list[str]] = None) -> list[BenchIte
             used |= item_keys(named_sample(earlier))
         wanted = [x for x in suites if x in HOLDOUT3_SUITES]
         return load_suites(wanted, limit=HOLDOUT3_SAMPLE[1], seed=HOLDOUT3_SAMPLE[0], exclude_keys=used)
+    if name == "large":
+        used: set = set()
+        for earlier in ("test", "replication", "tuning", "fresh", "selection", "holdout3"):
+            used |= item_keys(named_sample(earlier))
+        wanted = [x for x in suites if x in HOLDOUT3_SUITES]
+        non_medqa = [x for x in wanted if x != "medqa"]
+        items = load_suites(non_medqa, limit=LARGE_SAMPLE[1], seed=LARGE_SAMPLE[0], exclude_keys=used) if non_medqa else []
+        if "medqa" in wanted:
+            items.extend(load_suites(["medqa"], limit=LARGE_MEDQA_LIMIT, seed=LARGE_SAMPLE[0], exclude_keys=used))
+        return items
     raise KeyError(f"unknown sample {name!r}; use one of {', '.join(SAMPLE_NAMES)}")
