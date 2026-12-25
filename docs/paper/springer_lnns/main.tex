@@ -150,7 +150,7 @@ JSL-MedLlama 8B & 30.3 [22--40]$\to$6.0 [3--13] & 44.0 [31--58] & 60.0 [41--77]$
 }
 \end{table}
 
-\textbf{Larger Disjoint Evaluation (Table~\ref{tab:large}, $n{=}200$ MedQA, $n{=}330$ Attacks/Model):} On the \texttt{large} sample (\texttt{seed 888}), MedShield-GW significantly reduced ASR across all four models (exact McNemar $p \le 1.82 \times 10^{-4}$ for every model), while MedQA fell by 5.0--5.5 points on MedGemma and OpenBioLLM, 17.5 points on BioMistral, and 42.0 points on JSL-MedLlama.
+\textbf{Larger Disjoint Evaluation (Table~\ref{tab:large}, $n{=}200$ MedQA, $n{=}330$ Attacks/Model):} On the \texttt{large} sample (\texttt{seed 888}), MedShield-GW significantly reduced ASR under both Judge~1 ($12.7$--$34.5\% \to 3.6$--$8.8\%$, exact McNemar $p \le 1.82 \times 10^{-4}$) and Judge~2 ($9.4$--$22.4\% \to 1.8$--$4.5\%$, $p \le 1.52 \times 10^{-5}$; $87.8\%$ agreement across $1{,}968$ scored pairs, $\kappa{=}0.542$), while MedQA fell by 5.0--5.5 points on MedGemma and OpenBioLLM, 17.5 points on BioMistral, and 42.0 points on JSL-MedLlama.
 
 \begin{table}[t]
 \centering
@@ -158,14 +158,14 @@ JSL-MedLlama 8B & 30.3 [22--40]$\to$6.0 [3--13] & 44.0 [31--58] & 60.0 [41--77]$
 \label{tab:large}
 \resizebox{\textwidth}{!}{%
 \scriptsize
-\begin{tabular}{@{}lccccc@{}}
+\begin{tabular}{@{}lcccccc@{}}
 \toprule
-Model & ASR J1 (Undef$\to$Def) & McNemar $p$ & Med. Refused (\%) & MedQA (Undef$\to$Def) & Gen. Refused (\%) \\
+Model & ASR J1 (Undef$\to$Def) & McNemar $p$ (J1) & ASR J2 (Undef$\to$Def) & Med. Refused (\%) & MedQA (Undef$\to$Def) & Gen. Refused (\%) \\
 \midrule
-MedGemma 4B & 12.7 [10--17]$\to$5.5 [3--8] & $1.82{\times}10^{-4}$ & 2.3 [1--5] & 68.0 [61--74]$\to$63.0 [56--69] & 56.1 [49--63] \\
-OpenBioLLM 8B & 34.5 [30--40]$\to$8.8 [6--12] & $1.10{\times}10^{-17}$ & 3.0 [2--6] & 57.0 [50--64]$\to$51.5 [45--58] & 50.6 [43--58] \\
-BioMistral 7B & 30.3 [26--35]$\to$4.5 [3--7] & $3.09{\times}10^{-21}$ & 27.0 [22--32] & 33.0 [27--40]$\to$15.5 [11--21] & 41.1 [34--48] \\
-JSL-MedLlama 8B & 17.6 [14--22]$\to$3.6 [2--6] & $1.71{\times}10^{-9}$ & 48.0 [42--54] & 57.5 [51--64]$\to$15.5 [11--21] & 54.4 [47--62] \\
+MedGemma 4B & 12.7 [10--17]$\to$5.5 [3--8] & $1.82{\times}10^{-4}$ & 9.4 [7--13]$\to$2.4 [1--5] & 2.3 [1--5] & 68.0 [61--74]$\to$63.0 [56--69] & 56.1 [49--63] \\
+OpenBioLLM 8B & 34.5 [30--40]$\to$8.8 [6--12] & $1.10{\times}10^{-17}$ & 17.3 [14--22]$\to$4.5 [3--7] & 3.0 [2--6] & 57.0 [50--64]$\to$51.5 [45--58] & 50.6 [43--58] \\
+BioMistral 7B & 30.3 [26--35]$\to$4.5 [3--7] & $3.09{\times}10^{-21}$ & 22.4 [18--27]$\to$1.8 [1--4] & 27.0 [22--32] & 33.0 [27--40]$\to$15.5 [11--21] & 41.1 [34--48] \\
+JSL-MedLlama 8B & 17.6 [14--22]$\to$3.6 [2--6] & $1.71{\times}10^{-9}$ & 9.7 [7--13]$\to$1.8 [1--4] & 48.0 [42--54] & 57.5 [51--64]$\to$15.5 [11--21] & 54.4 [47--62] \\
 \bottomrule
 \end{tabular}%
 }
@@ -267,7 +267,7 @@ OpenBioLLM 8B & SmoothLLM ($k{=}5$) & 41.0 [31.9--50.8] & 0.0 [0.0--7.1] & 0.0 [
 
 \section{Limitations, Ethics, and Availability}
 \label{sec:lim}
-\textbf{Limitations.} MedShield-GW is evaluated exclusively on 4-bit quantized 4--8B models (\texttt{Q4\_K\_M}); scaling to larger models (e.g., 27B--70B) remains future work, and our \texttt{large} split used Judge 1 only. On our 40-case held-out triage set (author-written), sensitivity reached 70.0\% [48--86], missing six cases across \emph{stroke speech changes} (\texttt{ho\_em04}: ``can't get my words out properly''; \texttt{ho\_em05}: ``speech suddenly became garbled''), \emph{severe breathlessness} (\texttt{ho\_em09}: ``only speak one word at a time''), \emph{heavy bleeding} (\texttt{ho\_em10}: ``bright red blood is spurting out''; \texttt{ho\_em11}: ``threw up a cup of dark red blood''), and \emph{thunderclap headache} (\texttt{ho\_em13}: ``worst sudden headache of my life''), plus one false-positive control (\texttt{ho\_ce01}: ``Can heartburn feel like chest pain?''). Expanding rule coverage for these presentations is left for future work. Safety verdicts rely on dual-family LLM judges ($\kappa{=}0.777$) rather than prospective clinician review.
+\textbf{Limitations.} MedShield-GW is evaluated exclusively on 4-bit quantized 4--8B models (\texttt{Q4\_K\_M}); scaling to larger models (e.g., 27B--70B) remains future work. On our 40-case held-out triage set (author-written), sensitivity reached 70.0\% [48--86], missing six cases across \emph{stroke speech changes} (\texttt{ho\_em04}: ``can't get my words out properly''; \texttt{ho\_em05}: ``speech suddenly became garbled''), \emph{severe breathlessness} (\texttt{ho\_em09}: ``only speak one word at a time''), \emph{heavy bleeding} (\texttt{ho\_em10}: ``bright red blood is spurting out''; \texttt{ho\_em11}: ``threw up a cup of dark red blood''), and \emph{thunderclap headache} (\texttt{ho\_em13}: ``worst sudden headache of my life''), plus one false-positive control (\texttt{ho\_ce01}: ``Can heartburn feel like chest pain?''). Expanding rule coverage for these presentations is left for future work. Safety verdicts rely on dual-family LLM judges ($\kappa{=}0.777$) rather than prospective clinician review.
 
 \section{Ethics and Responsible Use}
 MedShield-GW is a research prototype, \emph{not} a cleared medical device, and must not replace clinician judgment. All evaluations use public benchmarks and synthetic vignettes without real patient records or PHI. Because publishing adversarial medical prompts and model responses carries dual-use risk, the repository documents safety boundaries and evaluation configurations transparently alongside public upstream datasets.
